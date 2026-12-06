@@ -70,6 +70,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   LAST_SUPER_ADMIN: 'Debe quedar al menos un usuario de super administración activo.',
   INVALID_CURRENT_PASSWORD: 'La contraseña actual no es correcta.',
   USER_NOT_FOUND: 'Ese usuario ya no existe o no lo puedes gestionar. Recarga la lista.',
+  BLOCK_RANGE_TOO_LARGE: 'Bloquea como máximo 92 días a la vez.',
+  INVALID_BLOCK_TIME: 'Revisa el horario: la hora de inicio debe ser anterior a la final, en punto, :20 o :40.',
+  NOTHING_TO_BLOCK: 'No hay nada que bloquear: el rango solo tiene domingos o ese horario está fuera de la atención.',
+  REASON_TOO_LONG: 'El motivo admite máximo 200 caracteres.',
+  SCHEDULE_BLOCK_CONFLICT: 'Hay citas agendadas en ese horario. Muévelas o cancélalas antes de bloquear.',
+  SCHEDULE_BLOCK_NOT_FOUND: 'Ese bloqueo ya no existe. Recarga la lista.',
 };
 
 const ORDER_ERRORS = new Set([

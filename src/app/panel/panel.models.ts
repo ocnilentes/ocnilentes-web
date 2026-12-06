@@ -146,7 +146,40 @@ export interface ChangeOwnPasswordRequest {
   nueva: string;
 }
 
-export type PanelPath = 'citas' | 'ordenes' | 'usuarios';
+/**
+ * Bloqueo de agenda: día completo (`horaInicio`/`horaFin` null) o franja [horaInicio, horaFin).
+ * `consultorio` null = ambos consultorios.
+ */
+export interface ScheduleBlock {
+  id: string;
+  fecha: string;
+  horaInicio: string | null;
+  horaFin: string | null;
+  consultorio: Consultorio | null;
+  diaCompleto: boolean;
+  motivo: string;
+  creadoPor: string | null;
+}
+
+export interface CreateScheduleBlockRequest {
+  fecha: string;
+  /** Último día del rango, incluido. Sin él se bloquea solo `fecha`. */
+  fechaFin?: string;
+  horaInicio?: string;
+  horaFin?: string;
+  consultorio: Consultorio | null;
+  motivo: string;
+}
+
+/** Cita que impide crear un bloqueo (409 SCHEDULE_BLOCK_CONFLICT). */
+export interface BlockConflict {
+  fecha: string;
+  hora: string;
+  consultorio: Consultorio;
+  nombre: string;
+}
+
+export type PanelPath = 'citas' | 'bloqueos' | 'ordenes' | 'usuarios';
 
 export interface PanelModule {
   path: PanelPath;

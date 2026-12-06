@@ -71,6 +71,8 @@
                     <td class="hora">{{ line.hora }}</td>
                     @if (line.lunch) {
                       <td class="lunch-label" [attr.colspan]="canEdit() ? 6 : 5">Almuerzo</td>
+                    } @else if (line.bloqueo) {
+                      <td class="blocked-label" [attr.colspan]="canEdit() ? 6 : 5">{{ blockedLabel(line.bloqueo) }}</td>
                     } @else if (canEdit()) {
                       <td>
                         <input
@@ -136,7 +138,7 @@
                       </td>
                     }
                   </tr>
-                  @if (!line.lunch && draft(day.fecha, line.hora).error) {
+                  @if (!line.lunch && !line.bloqueo && draft(day.fecha, line.hora).error) {
                     <tr class="row-error">
                       <td [attr.colspan]="canEdit() ? 7 : 6" role="alert">
                         {{ draft(day.fecha, line.hora).error }}

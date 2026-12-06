@@ -33,6 +33,7 @@ export function appointmentRange(mode: 'hoy' | 'cinco', now = new Date()): { fro
 }
 
 const CITAS: PanelModule = { path: 'citas', label: 'Citas' };
+const BLOQUEOS: PanelModule = { path: 'bloqueos', label: 'Bloqueos' };
 const ORDENES: PanelModule = { path: 'ordenes', label: 'Órdenes' };
 const USUARIOS: PanelModule = { path: 'usuarios', label: 'Usuarios' };
 
@@ -41,10 +42,10 @@ export function modulesFor(rol: PanelRole): PanelModule[] {
   switch (rol) {
     case 'SUPER_ADMIN':
     case 'ADMIN':
-      return [CITAS, ORDENES, USUARIOS];
+      return [CITAS, BLOQUEOS, ORDENES, USUARIOS];
     case 'DOCTOR':
     case 'RECEPCION':
-      return [CITAS];
+      return [CITAS, BLOQUEOS];
     case 'GESTOR_ORDENES':
       return [ORDENES];
     default:
@@ -57,6 +58,11 @@ export function canOpen(rol: PanelRole, path: PanelPath): boolean {
 }
 
 export function canEditAppointments(rol: PanelRole): boolean {
+  return rol === 'SUPER_ADMIN' || rol === 'ADMIN' || rol === 'RECEPCION';
+}
+
+/** Crear y quitar bloqueos de agenda. La doctora solo los ve. */
+export function canEditBlocks(rol: PanelRole): boolean {
   return rol === 'SUPER_ADMIN' || rol === 'ADMIN' || rol === 'RECEPCION';
 }
 

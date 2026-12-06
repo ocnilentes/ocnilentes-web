@@ -1,0 +1,248 @@
+<main class="panel-card">
+  <header class="view-head">
+    <div>
+      <h1>Bloqueos de agenda</h1>
+      <p class="lead">
+        @if (canEdit()) {
+          Días u horas en que no se atiende: el bot no los ofrece y aquí no se pueden agendar.
+        } @else {
+          Días u horas en que no se atiende en tu consultorio. Solo consulta.
+        }
+      </p>
+    </div>
+    <div class="head-actions">
+      <div class="toolbar" role="group" aria-label="Fechas de los bloqueos">
+        <button type="button" class="today" [attr.aria-pressed]="desde() === today" (click)="showToday()">Hoy</button>
+        <input type="date" aria-label="Ver bloqueos desde" [value]="desde()" (change)="chooseDesde($event)" />
+      </div>
+      @if (canEdit()) {
+        <button type="button" class="new-block" (click)="openCreate()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+          Nuevo bloqueo
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (example()) {
+    <p class="note">Sin conexión no se ven los bloqueos reales. Lo que bloquees aquí queda solo en este equipo.</p>
+  }
+  @if (statusMessage()) {
+    <p class="note status" role="status">{{ statusMessage() }}</p>
+  }
+
+  <p class="range">Del {{ formatIsoDate(desde()) }} al {{ formatIsoDate(hasta()) }}</p>
+
+  @if (loading()) {
+    <p class="state" role="status">Cargando bloqueos…</p>
+  } @else if (errorMessage()) {
+    <div class="state">
+      <img src="brand/ocni-sorprendido.webp" alt="" width="311" height="240" />
+      <p class="notice" role="alert">{{ errorMessage() }}</p>
+      <button type="button" class="ghost" (click)="load()">Volver a intentar</button>
+    </div>
+  } @else if (blocks().length === 0) {
+    <div class="state">
+      <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
+      <p>No hay bloqueos en estas fechas: la agenda está abierta.</p>
+    </div>
+  } @else {
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Bloqueos de agenda, desplazable">
+      <table class="data-table blocks-table">
+        <thead>
+          <tr>
+            <th scope="col">Fecha</th>
+            <th scope="col">Horario</th>
+            <th scope="col">Consultorio</th>
+            <th scope="col">Motivo</th>
+            <th scope="col">Creado por</th>
+            @if (canEdit()) {
+              <th scope="col"><span class="visually-hidden">Acciones</span></th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (block of blocks(); track block.id) {
+            <tr [attr.data-block]="block.id">
+              <td class="fecha">{{ dayLabel(block.fecha) }}</td>
+              <td>
+                <span class="pill" [class.is-full]="block.diaCompleto">{{ blockScheduleLabel(block) }}</span>
+              </td>
+              <td>{{ blockOfficeLabel(block.consultorio) }}</td>
+              <td class="motivo">{{ block.motivo || '—' }}</td>
+              <td>{{ block.creadoPor || '—' }}</td>
+              @if (canEdit()) {
+                <td class="row-action">
+                  <button type="button" class="ghost small danger" (click)="openDelete(block)">Quitar</button>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</main>
+
+@switch (modal()) {
+  @case ('create') {
+    <app-modal
+      heading="Nuevo bloqueo"
+      confirmLabel="Bloquear"
+      cancelLabel="Cancelar"
+      busyLabel="Guardando…"
+      [busy]="sending()"
+      (confirmed)="submitCreate()"
+      (cancelled)="closeModal()"
+    >
+      <form class="block-form" novalidate (keydown.enter)="onEnter($event)" (submit)="$event.preventDefault()">
+        <div class="pair">
+          <label>
+            Fecha
+            <input
+              data-autofocus
+              name="fecha"
+              type="date"
+              [min]="today"
+              [value]="form().fecha"
+              [attr.aria-invalid]="!!fieldError('fecha')"
+              aria-describedby="fecha-error"
+              (input)="setField('fecha', $event)"
+            />
+            @if (fieldError('fecha')) {
+              <span class="field-error" id="fecha-error">{{ fieldError('fecha') }}</span>
+            }
+          </label>
+          <label>
+            Hasta (opcional)
+            <input
+              name="fechaFin"
+              type="date"
+              [min]="form().fecha || today"
+              [value]="form().fechaFin"
+              [attr.aria-invalid]="!!fieldError('fechaFin')"
+              aria-describedby="fechafin-hint fechafin-error"
+              (input)="setField('fechaFin', $event)"
+            />
+            <span class="hint" id="fechafin-hint">Para varios días. Los domingos se saltan.</span>
+            @if (fieldError('fechaFin')) {
+              <span class="field-error" id="fechafin-error">{{ fieldError('fechaFin') }}</span>
+            }
+          </label>
+        </div>
+
+        <fieldset class="choice">
+          <legend>¿Qué se bloquea?</legend>
+          <label class="radio">
+            <input type="radio" name="alcance" [checked]="form().diaCompleto" (change)="setDiaCompleto(true)" />
+            Todo el día
+          </label>
+          <label class="radio">
+            <input type="radio" name="alcance" [checked]="!form().diaCompleto" (change)="setDiaCompleto(false)" />
+            Un horario
+          </label>
+        </fieldset>
+
+        @if (!form().diaCompleto) {
+          <div class="pair">
+            <label>
+              Desde
+              <select
+                name="horaInicio"
+                [attr.aria-invalid]="!!fieldError('horaInicio')"
+                aria-describedby="horainicio-error"
+                (change)="setField('horaInicio', $event)"
+              >
+                <option value="" [selected]="form().horaInicio === ''" disabled>Hora</option>
+                @for (hora of timeOptions; track hora) {
+                  <option [value]="hora" [selected]="form().horaInicio === hora">{{ hora }}</option>
+                }
+              </select>
+              @if (fieldError('horaInicio')) {
+                <span class="field-error" id="horainicio-error">{{ fieldError('horaInicio') }}</span>
+              }
+            </label>
+            <label>
+              Hasta
+              <select
+                name="horaFin"
+                [attr.aria-invalid]="!!fieldError('horaFin')"
+                aria-describedby="horafin-hint horafin-error"
+                (change)="setField('horaFin', $event)"
+              >
+                <option value="" [selected]="form().horaFin === ''" disabled>Hora</option>
+                @for (hora of timeOptions; track hora) {
+                  <option [value]="hora" [selected]="form().horaFin === hora">{{ hora }}</option>
+                }
+              </select>
+              <span class="hint" id="horafin-hint">Esa hora ya queda libre (10:00 a 12:00 bloquea hasta las 11:40).</span>
+              @if (fieldError('horaFin')) {
+                <span class="field-error" id="horafin-error">{{ fieldError('horaFin') }}</span>
+              }
+            </label>
+          </div>
+        }
+
+        <label>
+          Consultorio
+          <select name="consultorio" (change)="setField('consultorio', $event)">
+            <option value="AMBOS" [selected]="form().consultorio === 'AMBOS'">Ambos consultorios</option>
+            <option value="A" [selected]="form().consultorio === 'A'">Consultorio A</option>
+            <option value="B" [selected]="form().consultorio === 'B'">Consultorio B</option>
+          </select>
+        </label>
+
+        <label>
+          Motivo (opcional)
+          <input
+            name="motivo"
+            type="text"
+            autocomplete="off"
+            placeholder="Ej.: vacaciones, capacitación, festivo local"
+            [attr.maxlength]="MAX_REASON"
+            [value]="form().motivo"
+            [attr.aria-invalid]="!!fieldError('motivo')"
+            aria-describedby="motivo-error"
+            (input)="setField('motivo', $event)"
+          />
+          @if (fieldError('motivo')) {
+            <span class="field-error" id="motivo-error">{{ fieldError('motivo') }}</span>
+          }
+        </label>
+      </form>
+
+      @if (modalError()) {
+        <p class="notice" role="alert">{{ modalError() }}</p>
+      }
+      @if (conflicts().length > 0) {
+        <ul class="conflicts" aria-label="Citas que impiden el bloqueo">
+          @for (cita of conflicts(); track cita.fecha + cita.hora + cita.consultorio) {
+            <li>{{ formatIsoDate(cita.fecha) }}, {{ cita.hora }} · Consultorio {{ cita.consultorio }} · {{ cita.nombre }}</li>
+          }
+        </ul>
+      }
+    </app-modal>
+  }
+  @case ('delete') {
+    <app-modal
+      variant="danger"
+      heading="¿Quitar este bloqueo?"
+      confirmLabel="Quitar"
+      cancelLabel="Cancelar"
+      busyLabel="Quitando…"
+      [busy]="sending()"
+      (confirmed)="submitDelete()"
+      (cancelled)="closeModal()"
+    >
+      @if (target(); as block) {
+        <p>
+          {{ dayLabel(block.fecha) }} · {{ blockScheduleLabel(block) }} · {{ blockOfficeLabel(block.consultorio) }}.
+          Esas horas vuelven a quedar disponibles para el bot y la recepción.
+        </p>
+      }
+      @if (modalError()) {
+        <p class="notice" role="alert">{{ modalError() }}</p>
+      }
+    </app-modal>
+  }
+}

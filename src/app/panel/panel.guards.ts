@@ -32,7 +32,7 @@ export const roleGuard: CanActivateFn = (route) => {
     return router.createUrlTree(['/panel', 'login']);
   }
   const path = route.routeConfig?.path;
-  if (path === 'citas' || path === 'ordenes' || path === 'usuarios') {
+  if (path === 'citas' || path === 'bloqueos' || path === 'ordenes' || path === 'usuarios') {
     return canOpen(usuario.rol, path) ? true : router.createUrlTree(['/panel']);
   }
   return router.createUrlTree(['/panel']);

@@ -76,6 +76,17 @@
   letter-spacing: 0.02em;
 }
 
+/* Bloqueo de agenda: franja rojiza suave con el motivo; no se puede agendar. */
+.agenda tr.blocked td {
+  color: var(--danger);
+  background: repeating-linear-gradient(-45deg, #fdf3f3 0 10px, #fbe9e9 10px 20px);
+}
+
+.blocked-label {
+  font-weight: 600;
+  white-space: normal;
+}
+
 .row-action {
   width: 1%;
   text-align: right;

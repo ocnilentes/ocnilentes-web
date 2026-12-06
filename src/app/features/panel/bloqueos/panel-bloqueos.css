@@ -1,0 +1,157 @@
+/* Bloqueos: tabla del diseño «Visitas» (docs/diseño/) y formulario dentro del modal compartido. */
+
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.new-block {
+  gap: 0.4rem;
+}
+
+.new-block svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.status {
+  margin-bottom: 1rem;
+}
+
+.panel-card .range {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+}
+
+.blocks-table {
+  min-width: 52rem;
+}
+
+.blocks-table td {
+  padding-block: 0.7rem;
+}
+
+.fecha {
+  font-weight: 700;
+}
+
+.motivo {
+  white-space: normal;
+  min-width: 12rem;
+}
+
+/* Horario: texto + color, nunca solo color. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.8rem;
+  color: var(--brand-deep);
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: #e6efff;
+  border-radius: var(--radius-pill);
+}
+
+.pill.is-full {
+  color: var(--danger);
+  background: #fdecec;
+}
+
+.row-action {
+  text-align: right;
+}
+
+button.small {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.85rem;
+  font-size: 0.85rem;
+}
+
+button.ghost.danger {
+  color: var(--danger);
+}
+
+button.ghost.danger:hover {
+  border-color: var(--danger);
+}
+
+/* ---------- Formulario ---------- */
+
+.block-form {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 0.5rem;
+}
+
+.block-form label {
+  display: grid;
+  gap: 0.3rem;
+  align-content: start;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice legend {
+  width: 100%;
+  margin-bottom: 0.3rem;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.block-form .radio {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+  font-weight: 500;
+}
+
+.radio input {
+  width: 1.1rem;
+  min-height: 1.1rem;
+  margin: 0;
+  accent-color: var(--action);
+}
+
+.block-form input[aria-invalid='true'],
+.block-form select[aria-invalid='true'] {
+  border-color: var(--notice);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.field-error {
+  color: var(--notice);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.conflicts {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+  color: var(--text);
+  font-size: 0.9rem;
+}

@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 /**
  * Contrato en inglés de Agendify (Agendify/docs/PANEL-API-CONTRACT.md) y su traducción a los
  * modelos en español del front. Solo este archivo y PanelApi conocen los nombres del servidor.
@@ -6,16 +7,19 @@ import {
   Appointment,
   AppointmentOrigin,
   Asistencia,
+  BlockConflict,
   ChangeOwnPasswordRequest,
   Consultorio,
   CreateStaffUserRequest,
   CreateAppointmentRequest,
   CreateOrderRequest,
+  CreateScheduleBlockRequest,
   LabOrder,
   OrderStatus,
   PanelRole,
   PanelUser,
   PublicOrderStatus,
+  ScheduleBlock,
   StaffRole,
   StaffUser,
   UpdateAppointmentRequest,
@@ -100,6 +104,27 @@ export interface WireNewOrder {
   cost: number;
   price: number;
   storageSlot: string;
+}
+
+export interface WireScheduleBlock {
+  id: string;
+  date: string;
+  startTime: string | null;
+  endTime: string | null;
+  office: Consultorio | null;
+  fullDay: boolean;
+  reason: string | null;
+  createdAt?: string;
+  createdBy?: string | null;
+}
+
+export interface WireNewScheduleBlock {
+  date: string;
+  endDate: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  office: Consultorio | null;
+  reason: string | null;
 }
 
 export interface WirePublicOrder {
@@ -259,6 +284,50 @@ export function orderUpdateToWire(cambios: UpdateOrderRequest): { status?: WireO
 
 export function orderStatusToWire(estado: OrderStatus): WireOrderStatus {
   return STATUS_TO_WIRE[estado];
+}
+
+export function scheduleBlockFromWire(block: WireScheduleBlock): ScheduleBlock {
+  return {
+    id: block.id,
+    fecha: block.date,
+    horaInicio: block.startTime ?? null,
+    horaFin: block.endTime ?? null,
+    consultorio: block.office ?? null,
+    diaCompleto: block.fullDay ?? !block.startTime,
+    motivo: block.reason ?? '',
+    creadoPor: block.createdBy ?? null,
+  };
+}
+
+export function scheduleBlockCreateToWire(block: CreateScheduleBlockRequest): WireNewScheduleBlock {
+  const franja = !!block.horaInicio && !!block.horaFin;
+  return {
+    date: block.fecha,
+    endDate: block.fechaFin && block.fechaFin !== block.fecha ? block.fechaFin : null,
+    startTime: franja ? block.horaInicio! : null,
+    endTime: franja ? block.horaFin! : null,
+    office: block.consultorio,
+    reason: block.motivo.trim() || null,
+  };
+}
+
+/** Citas que impiden un bloqueo: `details.conflicts` del 409 SCHEDULE_BLOCK_CONFLICT. */
+export function blockConflictsFromError(error: unknown): BlockConflict[] {
+  if (!(error instanceof HttpErrorResponse)) {
+    return [];
+  }
+  const conflicts: unknown = (error.error as { details?: { conflicts?: unknown } } | null)?.details?.conflicts;
+  if (!Array.isArray(conflicts)) {
+    return [];
+  }
+  return conflicts
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+    .map((item) => ({
+      fecha: String(item['date'] ?? ''),
+      hora: String(item['time'] ?? ''),
+      consultorio: item['office'] === 'B' ? 'B' : 'A',
+      nombre: String(item['patientName'] ?? ''),
+    }));
 }
 
 /** El mensaje del servidor viene en inglés: el front pone su propia frase según el estado. */

@@ -9,11 +9,13 @@ import {
   CreateAppointmentRequest,
   CreateStaffUserRequest,
   CreateOrderRequest,
+  CreateScheduleBlockRequest,
   LabOrder,
   LoginResponse,
   OrderQuery,
   PanelUser,
   PublicOrderStatus,
+  ScheduleBlock,
   StaffUser,
   UpdateAppointmentRequest,
   UpdateOrderRequest,
@@ -24,6 +26,7 @@ import {
   WireLoginResponse,
   WireOrder,
   WirePublicOrder,
+  WireScheduleBlock,
   WireStaffUser,
   WireUser,
   appointmentCreateToWire,
@@ -35,6 +38,8 @@ import {
   orderUpdateToWire,
   ownPasswordToWire,
   publicOrderFromWire,
+  scheduleBlockCreateToWire,
+  scheduleBlockFromWire,
   staffUserCreateToWire,
   staffUserFromWire,
   staffUserUpdateToWire,
@@ -86,6 +91,25 @@ export class PanelApi {
     return this.http.post<void>(`${this.base}/panel/users/${encodeURIComponent(id)}/password`, {
       password: contrasena,
     });
+  }
+
+  /** Bloqueos de agenda entre dos fechas (incluidas). A la doctora el servidor solo le da los de su consultorio. */
+  scheduleBlocks(from: string, to: string): Observable<ScheduleBlock[]> {
+    const params = new HttpParams().set('from', from).set('to', to);
+    return this.http
+      .get<WireScheduleBlock[]>(`${this.base}/panel/schedule-blocks`, { params })
+      .pipe(map((blocks) => blocks.map(scheduleBlockFromWire)));
+  }
+
+  /** Un bloqueo por día del rango (sin domingos). */
+  createScheduleBlock(payload: CreateScheduleBlockRequest): Observable<ScheduleBlock[]> {
+    return this.http
+      .post<WireScheduleBlock[]>(`${this.base}/panel/schedule-blocks`, scheduleBlockCreateToWire(payload))
+      .pipe(map((blocks) => blocks.map(scheduleBlockFromWire)));
+  }
+
+  deleteScheduleBlock(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/panel/schedule-blocks/${encodeURIComponent(id)}`);
   }
 
   createAppointment(payload: CreateAppointmentRequest): Observable<Appointment> {

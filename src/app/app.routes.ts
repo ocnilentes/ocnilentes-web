@@ -32,6 +32,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/panel/citas/panel-citas').then((module) => module.PanelCitas),
       },
       {
+        path: 'bloqueos',
+        canActivate: [roleGuard],
+        loadComponent: () => import('./features/panel/bloqueos/panel-bloqueos').then((module) => module.PanelBloqueos),
+      },
+      {
         path: 'ordenes',
         canActivate: [roleGuard],
         loadComponent: () => import('./features/panel/ordenes/panel-ordenes').then((module) => module.PanelOrdenes),

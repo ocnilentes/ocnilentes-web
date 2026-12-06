@@ -4,6 +4,7 @@ import {
   assignableRoles,
   bogotaToday,
   canEditAppointments,
+  canEditBlocks,
   canManageRole,
   canOpen,
   createOrderPayload,
@@ -17,9 +18,14 @@ import { DEMO_PAST_ORDERS } from './demo-orders';
 
 describe('panel access', () => {
   it('lands every role on its own modules', () => {
-    expect(modulesFor('SUPER_ADMIN').map((module) => module.path)).toEqual(['citas', 'ordenes', 'usuarios']);
-    expect(modulesFor('ADMIN').map((module) => module.path)).toEqual(['citas', 'ordenes', 'usuarios']);
-    expect(modulesFor('RECEPCION').map((module) => module.path)).toEqual(['citas']);
+    expect(modulesFor('SUPER_ADMIN').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'ordenes', 'usuarios']);
+    expect(modulesFor('ADMIN').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'ordenes', 'usuarios']);
+    expect(modulesFor('RECEPCION').map((module) => module.path)).toEqual(['citas', 'bloqueos']);
+    expect(canOpen('DOCTOR', 'bloqueos')).toBe(true);
+    expect(canOpen('GESTOR_ORDENES', 'bloqueos')).toBe(false);
+    expect(canEditBlocks('RECEPCION')).toBe(true);
+    expect(canEditBlocks('SUPER_ADMIN')).toBe(true);
+    expect(canEditBlocks('DOCTOR')).toBe(false);
     expect(modulesFor('SIN_ACCESO')).toEqual([]);
     expect(canOpen('SUPER_ADMIN', 'usuarios')).toBe(true);
     expect(canOpen('ADMIN', 'usuarios')).toBe(true);
@@ -27,7 +33,7 @@ describe('panel access', () => {
     expect(canOpen('RECEPCION', 'usuarios')).toBe(false);
     expect(canOpen('GESTOR_ORDENES', 'usuarios')).toBe(false);
     expect(canOpen('SIN_ACCESO', 'citas')).toBe(false);
-    expect(modulesFor('DOCTOR').map((module) => module.path)).toEqual(['citas']);
+    expect(modulesFor('DOCTOR').map((module) => module.path)).toEqual(['citas', 'bloqueos']);
     expect(modulesFor('GESTOR_ORDENES').map((module) => module.path)).toEqual(['ordenes']);
     expect(canOpen('DOCTOR', 'ordenes')).toBe(false);
     expect(canOpen('GESTOR_ORDENES', 'citas')).toBe(false);

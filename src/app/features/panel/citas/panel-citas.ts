@@ -2,7 +2,8 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { Appointment, Asistencia, Consultorio } from '../../../panel/panel.models';
+import { Appointment, Asistencia, Consultorio, ScheduleBlock } from '../../../panel/panel.models';
+import { blockFor, blockScheduleLabel } from '../../../panel/schedule-blocks';
 import { PanelApi } from '../../../panel/panel-api.service';
 import {
   demoAppointments,
@@ -30,6 +31,8 @@ interface SheetLine {
   hora: string;
   lunch: boolean;
   cita: Appointment | null;
+  /** Bloqueo que cubre la hora (sin cita): no se puede agendar. */
+  bloqueo: ScheduleBlock | null;
 }
 
 interface SheetDay {
@@ -70,6 +73,8 @@ export class PanelCitas {
   protected readonly citas = signal<Appointment[]>([]);
   private readonly known = signal<Appointment[]>([]);
   protected readonly drafts = signal<Record<string, RowDraft>>({});
+  /** Bloqueos de agenda del día; si no se pueden leer, la grilla sigue sin marcarlos. */
+  protected readonly bloqueos = signal<ScheduleBlock[]>([]);
   protected readonly consultorio = this.formBuilder.nonNullable.control<'A' | 'B'>('A');
   private readonly chosen = toSignal(this.consultorio.valueChanges, { initialValue: 'A' as const });
   protected readonly activeConsultorio = computed(() => {
@@ -95,12 +100,13 @@ export class PanelCitas {
         fecha,
         weekday: weekdayLabel(fecha),
         closed: lines.length === 0,
-        lines: lines.map((line) => ({
-          ...line,
-          cita:
+        lines: lines.map((line) => {
+          const cita =
             this.citas().find((cita) => cita.fecha === fecha && cita.hora === line.hora && cita.consultorio === consultorio) ??
-            null,
-        })),
+            null;
+          const bloqueo = !line.lunch && !cita ? blockFor(this.bloqueos(), consultorio, fecha, line.hora) : null;
+          return { ...line, cita, bloqueo };
+        }),
       },
     ];
   });
@@ -136,9 +142,12 @@ export class PanelCitas {
     return this.drafts()[rowKey(fecha, hora)] ?? EMPTY_DRAFT;
   }
 
-  protected lineClass(fecha: string, line: { hora: string; lunch: boolean; cita: Appointment | null }): string {
+  protected lineClass(fecha: string, line: SheetLine): string {
     if (line.lunch) {
       return 'lunch';
+    }
+    if (line.bloqueo) {
+      return 'blocked';
     }
     const value = this.canEdit() ? this.draft(fecha, line.hora).asistencia : line.cita?.asistencia;
     return attendanceTone(value);
@@ -149,6 +158,11 @@ export class PanelCitas {
     const [year, month, date] = day.fecha.split('-').map(Number);
     const weekday = new Intl.DateTimeFormat('es-CO', { weekday: 'long' }).format(new Date(year, month - 1, date));
     return `${weekday.charAt(0).toLocaleUpperCase('es-CO')}${weekday.slice(1)} · ${formatIsoDate(day.fecha)}`;
+  }
+
+  /** «Bloqueado · Día completo · Vacaciones». */
+  protected blockedLabel(bloqueo: ScheduleBlock): string {
+    return ['Bloqueado', blockScheduleLabel(bloqueo), bloqueo.motivo].filter(Boolean).join(' · ');
   }
 
   protected pillClass(value: string | null | undefined): string {
@@ -320,6 +334,7 @@ export class PanelCitas {
     this.loading.set(true);
     this.errorMessage.set('');
     this.example.set(false);
+    this.loadBlocks(fecha);
     this.api.appointments({ from: fecha, to: fecha, consultorio }).subscribe({
       next: (citas) => {
         this.known.set(citas);
@@ -342,6 +357,19 @@ export class PanelCitas {
         }
         this.loading.set(false);
       },
+    });
+  }
+
+  private loadBlocks(fecha: string): void {
+    this.bloqueos.set([]);
+    this.api.scheduleBlocks(fecha, fecha).subscribe({
+      next: (bloqueos) => {
+        if (this.fecha() === fecha) {
+          this.bloqueos.set(bloqueos);
+        }
+      },
+      // Sin bloqueos legibles la grilla sigue igual; el servidor rechaza igual una hora bloqueada.
+      error: () => this.bloqueos.set([]),
     });
   }
 }
