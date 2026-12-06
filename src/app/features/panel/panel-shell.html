@@ -107,6 +107,11 @@
   </aside>
 
   <div class="workspace-main">
+    @if (session.token() === 'demo') {
+      <p class="note demo-banner" role="status">
+        <strong>Modo de ejemplo:</strong> no hay conexión con el servidor. Nada de lo que ves es real y los cambios quedan solo en este equipo.
+      </p>
+    }
     <router-outlet />
   </div>
 </div>

@@ -336,6 +336,10 @@ nav a.is-active {
   min-width: 0;
 }
 
+.demo-banner {
+  margin: 0 0 1rem;
+}
+
 .drawer-backdrop,
 .drawer-close {
   display: none;

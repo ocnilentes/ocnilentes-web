@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
+import { environment } from '../../environments/environment';
 import {
   Appointment,
   AppointmentQuery,
@@ -44,7 +45,8 @@ import {
 @Injectable({ providedIn: 'root' })
 export class PanelApi {
   private readonly http = inject(HttpClient);
-  private readonly base = '/api/v1';
+  /** `/api/v1` en local (proxy); URL de Railway en el build de GitHub Pages. */
+  private readonly base = environment.apiBase;
 
   login(usuario: string, contrasena: string): Observable<LoginResponse> {
     return this.http

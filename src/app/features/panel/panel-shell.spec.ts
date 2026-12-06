@@ -78,6 +78,14 @@ describe('PanelShell', () => {
     expect(TestBed.inject(Router).url).toBe('/panel/login');
   });
 
+  it('says clearly when the session is the offline example', async () => {
+    const { q } = await setup({ id: '1', nombre: 'Recepción', rol: 'RECEPCION' });
+    expect(q('.demo-banner')).toBeNull();
+    TestBed.inject(SessionStore).set({ token: 'demo', usuario: { id: '1', nombre: 'Recepción', rol: 'RECEPCION' } });
+    TestBed.tick();
+    expect(q('.demo-banner')?.textContent).toContain('no hay conexión con el servidor');
+  });
+
   it('shows Usuarios to SUPER_ADMIN with its own label', async () => {
     const { root, q } = await setup({ id: '1', nombre: 'Dueña', rol: 'SUPER_ADMIN' });
     expect(q('.profile-role')?.textContent).toBe('Super administración');
