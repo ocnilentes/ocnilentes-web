@@ -1,0 +1,153 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, map } from 'rxjs';
+import {
+  Appointment,
+  AppointmentQuery,
+  ChangeOwnPasswordRequest,
+  CreateAppointmentRequest,
+  CreateStaffUserRequest,
+  CreateOrderRequest,
+  LabOrder,
+  LoginResponse,
+  OrderQuery,
+  PanelUser,
+  PublicOrderStatus,
+  StaffUser,
+  UpdateAppointmentRequest,
+  UpdateOrderRequest,
+  UpdateStaffUserRequest,
+} from './panel.models';
+import {
+  WireAppointment,
+  WireLoginResponse,
+  WireOrder,
+  WirePublicOrder,
+  WireStaffUser,
+  WireUser,
+  appointmentCreateToWire,
+  appointmentFromWire,
+  appointmentUpdateToWire,
+  newOrderToWire,
+  orderFromWire,
+  orderStatusToWire,
+  orderUpdateToWire,
+  ownPasswordToWire,
+  publicOrderFromWire,
+  staffUserCreateToWire,
+  staffUserFromWire,
+  staffUserUpdateToWire,
+  userFromWire,
+} from './panel-wire';
+
+/** Cliente del panel. Habla el contrato en inglés de Agendify y entrega modelos en español. */
+@Injectable({ providedIn: 'root' })
+export class PanelApi {
+  private readonly http = inject(HttpClient);
+  private readonly base = '/api/v1';
+
+  login(usuario: string, contrasena: string): Observable<LoginResponse> {
+    return this.http
+      .post<WireLoginResponse>(`${this.base}/auth/login`, { username: usuario, password: contrasena })
+      .pipe(map((body) => ({ token: body.token, usuario: userFromWire(body.user) })));
+  }
+
+  me(): Observable<PanelUser> {
+    return this.http.get<WireUser>(`${this.base}/auth/me`).pipe(map(userFromWire));
+  }
+
+  /** Cualquier usuario cambia su propia contraseña. */
+  changeOwnPassword(change: ChangeOwnPasswordRequest): Observable<void> {
+    return this.http.post<void>(`${this.base}/auth/password`, ownPasswordToWire(change));
+  }
+
+  users(): Observable<StaffUser[]> {
+    return this.http
+      .get<WireStaffUser[]>(`${this.base}/panel/users`)
+      .pipe(map((users) => users.map(staffUserFromWire)));
+  }
+
+  createUser(payload: CreateStaffUserRequest): Observable<StaffUser> {
+    return this.http
+      .post<WireStaffUser>(`${this.base}/panel/users`, staffUserCreateToWire(payload))
+      .pipe(map(staffUserFromWire));
+  }
+
+  updateUser(id: string, changes: UpdateStaffUserRequest): Observable<StaffUser> {
+    return this.http
+      .patch<WireStaffUser>(`${this.base}/panel/users/${encodeURIComponent(id)}`, staffUserUpdateToWire(changes))
+      .pipe(map(staffUserFromWire));
+  }
+
+  /** Un administrador le pone una contraseña nueva a otro usuario. */
+  resetUserPassword(id: string, contrasena: string): Observable<void> {
+    return this.http.post<void>(`${this.base}/panel/users/${encodeURIComponent(id)}/password`, {
+      password: contrasena,
+    });
+  }
+
+  createAppointment(payload: CreateAppointmentRequest): Observable<Appointment> {
+    return this.http
+      .post<WireAppointment>(`${this.base}/panel/appointments`, appointmentCreateToWire(payload))
+      .pipe(map(appointmentFromWire));
+  }
+
+  updateAppointment(id: string, payload: UpdateAppointmentRequest): Observable<Appointment> {
+    return this.http
+      .patch<WireAppointment>(`${this.base}/panel/appointments/${encodeURIComponent(id)}`, appointmentUpdateToWire(payload))
+      .pipe(map(appointmentFromWire));
+  }
+
+  deleteAppointment(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/panel/appointments/${encodeURIComponent(id)}`);
+  }
+
+  appointments(query: AppointmentQuery): Observable<Appointment[]> {
+    let params = new HttpParams().set('from', query.from).set('to', query.to);
+    if (query.consultorio) {
+      params = params.set('office', query.consultorio);
+    }
+    return this.http
+      .get<WireAppointment[]>(`${this.base}/panel/appointments`, { params })
+      .pipe(map((citas) => citas.map(appointmentFromWire)));
+  }
+
+  orders(query: OrderQuery): Observable<LabOrder[]> {
+    let params = new HttpParams()
+      .set('from', query.from)
+      .set('to', query.to ?? query.from)
+      .set('dateType', 'ARRIVAL');
+    if (query.q?.trim()) {
+      params = params.set('q', query.q.trim());
+    }
+    if (query.estado) {
+      params = params.set('status', orderStatusToWire(query.estado));
+    }
+    return this.http
+      .get<WireOrder[]>(`${this.base}/panel/orders`, { params })
+      .pipe(map((ordenes) => ordenes.map(orderFromWire)));
+  }
+
+  createOrder(payload: CreateOrderRequest): Observable<LabOrder> {
+    return this.http.post<WireOrder>(`${this.base}/panel/orders`, newOrderToWire(payload)).pipe(map(orderFromWire));
+  }
+
+  /** «Finalizar» de la hoja del día: todo o nada. */
+  arriveOrders(ordenes: CreateOrderRequest[]): Observable<{ recibidas: number }> {
+    return this.http
+      .post<{ received: number }>(`${this.base}/panel/orders/arrivals`, { orders: ordenes.map(newOrderToWire) })
+      .pipe(map((body) => ({ recibidas: body.received })));
+  }
+
+  updateOrder(id: string, payload: UpdateOrderRequest): Observable<LabOrder> {
+    return this.http
+      .patch<WireOrder>(`${this.base}/panel/orders/${encodeURIComponent(id)}`, orderUpdateToWire(payload))
+      .pipe(map(orderFromWire));
+  }
+
+  publicOrder(numeroOrden: string): Observable<PublicOrderStatus> {
+    return this.http
+      .get<WirePublicOrder>(`${this.base}/public/orders/${encodeURIComponent(numeroOrden)}`)
+      .pipe(map(publicOrderFromWire));
+  }
+}

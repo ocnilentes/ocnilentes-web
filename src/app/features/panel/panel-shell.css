@@ -1,0 +1,503 @@
+/* Estructura del panel: barra superior + barra lateral tipo tarjeta (docs/diseño/, captura «Visitas»). */
+
+.workspace {
+  --side-width: 17rem;
+  display: grid;
+  grid-template-columns: var(--side-width) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'top top'
+    'side main';
+  column-gap: 1.25rem;
+  min-height: 100dvh;
+  padding: 0 1.25rem 1.25rem;
+  transition: grid-template-columns 0.28s ease;
+}
+
+.workspace.is-collapsed {
+  --side-width: 5.5rem;
+}
+
+/* ---------- Barra superior ---------- */
+
+.topbar {
+  grid-area: top;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-inline: -1.25rem;
+  margin-bottom: 1.25rem;
+  padding: 0.75rem 1.5rem;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 1px 0 var(--line);
+}
+
+.topbar-logo {
+  display: inline-flex;
+  font-size: 1.45rem;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  border-radius: var(--radius-sm);
+}
+
+.icon-button:hover {
+  background: var(--field);
+}
+
+.icon-button svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.menu-button {
+  display: none;
+}
+
+.user-menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.user-button {
+  gap: 0.55rem;
+  max-width: 18rem;
+  padding: 0.45rem 1rem;
+  color: var(--action);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.user-button:hover,
+.user-button[aria-expanded='true'] {
+  border-color: var(--action);
+}
+
+.user-icon,
+.chevron {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+
+.chevron {
+  transition: transform 0.2s ease;
+}
+
+.chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.user-greeting {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  min-width: 15rem;
+  padding: 1rem;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+
+.user-dropdown p {
+  margin: 0;
+}
+
+.user-dropdown-name {
+  font-weight: 700;
+}
+
+.user-dropdown .user-dropdown-role {
+  margin-bottom: 0.75rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.dropdown-item {
+  width: 100%;
+  margin-bottom: 0.5rem;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line);
+}
+
+.dropdown-item:hover {
+  border-color: var(--action);
+}
+
+.dropdown-logout {
+  width: 100%;
+  color: var(--action);
+  background: var(--field);
+}
+
+.dropdown-logout:hover {
+  background: var(--line);
+}
+
+/* ---------- «Cambiar contraseña» (dentro del modal compartido) ---------- */
+
+.password-form {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 0.5rem;
+}
+
+.password-form label {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.password-form input[aria-invalid='true'] {
+  border-color: var(--notice);
+}
+
+.password-form .hint {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.password-form .field-error {
+  color: var(--notice);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* ---------- Barra lateral ---------- */
+
+.side {
+  grid-area: side;
+  position: sticky;
+  top: 5.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  align-self: start;
+  height: calc(100dvh - 6.75rem);
+  min-width: 0;
+  padding: 1.1rem 0.9rem;
+  overflow: hidden auto;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.nav-toggle {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  min-height: 2.5rem;
+  margin: 0 0 0.25rem auto;
+  padding: 0;
+  color: var(--text);
+  background: var(--field);
+  border-radius: var(--radius-sm);
+}
+
+.nav-toggle:hover {
+  background: var(--line);
+}
+
+.profile {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  text-align: center;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 6.5rem;
+  aspect-ratio: 1;
+  color: var(--brand-blue);
+  font-size: 2.1rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: var(--field);
+  border-radius: 50%;
+  transition: width 0.28s ease, font-size 0.28s ease;
+}
+
+.profile-copy {
+  max-width: 100%;
+  overflow: hidden;
+  transition: opacity 0.2s ease, max-height 0.28s ease;
+  max-height: 4rem;
+}
+
+.profile-name,
+.profile-role {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-name {
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.profile-role {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+nav {
+  display: grid;
+  gap: 0.4rem;
+}
+
+nav a,
+.logout {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0.5rem 1rem;
+  overflow: hidden;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+  transition: gap 0.28s ease, padding 0.28s ease, background-color 0.15s ease;
+}
+
+nav a {
+  color: var(--text);
+}
+
+nav a:not(.is-active):hover {
+  background: var(--field);
+}
+
+nav a.is-active {
+  color: var(--action-text);
+  font-weight: 700;
+  background: var(--action);
+}
+
+.logout {
+  justify-content: flex-start;
+  margin-top: auto;
+  color: var(--action);
+  font-weight: 700;
+  background: transparent;
+}
+
+.logout:hover {
+  background: var(--field);
+}
+
+.nav-icon {
+  width: 1.3rem;
+  height: 1.3rem;
+  flex: none;
+  transition: transform 0.28s ease;
+}
+
+.nav-icon.is-flipped {
+  transform: rotate(180deg);
+}
+
+.nav-label {
+  overflow: hidden;
+  white-space: nowrap;
+  max-width: 10rem;
+  transition: max-width 0.28s ease, opacity 0.18s ease;
+}
+
+.workspace-main {
+  grid-area: main;
+  min-width: 0;
+}
+
+.drawer-backdrop,
+.drawer-close {
+  display: none;
+}
+
+/* ---------- Barra lateral contraída (escritorio) ---------- */
+
+.workspace.is-collapsed .side {
+  align-items: center;
+  padding-inline: 0.55rem;
+}
+
+.workspace.is-collapsed .nav-toggle {
+  margin-inline: auto;
+}
+
+.workspace.is-collapsed .avatar {
+  width: 3rem;
+  font-size: 1rem;
+}
+
+.workspace.is-collapsed .profile-copy {
+  max-height: 0;
+  opacity: 0;
+}
+
+.workspace.is-collapsed nav a,
+.workspace.is-collapsed .logout {
+  justify-content: center;
+  gap: 0;
+  width: 3rem;
+  padding-inline: 0;
+}
+
+.workspace.is-collapsed .nav-label {
+  max-width: 0;
+  opacity: 0;
+}
+
+/* ---------- Móvil: cajón lateral ---------- */
+
+@media (max-width: 800px) {
+  .workspace,
+  .workspace.is-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'top'
+      'main';
+    padding: 0 0.75rem 0.75rem;
+  }
+
+  .topbar {
+    margin-inline: -0.75rem;
+    margin-bottom: 0.75rem;
+    padding: 0.6rem 0.75rem;
+  }
+
+  .topbar-logo {
+    font-size: 1.2rem;
+  }
+
+  .menu-button {
+    display: grid;
+  }
+
+  .user-button {
+    width: 2.75rem;
+    padding: 0;
+  }
+
+  /* El saludo se oculta a la vista pero sigue nombrando el botón para lectores de pantalla. */
+  .user-greeting {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .chevron {
+    display: none;
+  }
+
+  .nav-toggle {
+    display: none;
+  }
+
+  .drawer-close {
+    display: grid;
+    margin: -0.5rem -0.25rem 0 auto;
+  }
+
+  .side,
+  .workspace.is-collapsed .side {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 40;
+    align-items: stretch;
+    width: min(18rem, 85vw);
+    height: 100dvh;
+    padding: 1.5rem 1rem;
+    border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform 0.25s ease, visibility 0s linear 0.25s;
+  }
+
+  .drawer-open .side {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.25s ease;
+  }
+
+  /* En el cajón siempre se ve completo, aunque en escritorio esté contraído. */
+  .workspace.is-collapsed .avatar {
+    width: 6.5rem;
+    font-size: 2.1rem;
+  }
+
+  .workspace.is-collapsed .profile-copy {
+    max-height: 4rem;
+    opacity: 1;
+  }
+
+  .workspace.is-collapsed nav a,
+  .workspace.is-collapsed .logout {
+    justify-content: flex-start;
+    gap: 0.75rem;
+    width: auto;
+    padding-inline: 1rem;
+  }
+
+  .workspace.is-collapsed .nav-label {
+    max-width: 10rem;
+    opacity: 1;
+  }
+
+  .drawer-open .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: block;
+    width: 100%;
+    min-height: 0;
+    padding: 0;
+    background: rgba(7, 22, 86, 0.32);
+    border-radius: 0;
+    backdrop-filter: blur(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace,
+  .side,
+  .avatar,
+  .chevron,
+  .nav-icon,
+  .nav-label,
+  .profile-copy,
+  nav a,
+  .logout {
+    transition: none !important;
+  }
+}

@@ -1,0 +1,338 @@
+import { Component, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
+import { LabOrder, OrderStatus } from '../../../panel/panel.models';
+import { PanelApi } from '../../../panel/panel-api.service';
+import { demoOrders } from '../../../panel/demo-orders';
+import {
+  blankDraft,
+  bogotaToday,
+  createOrderPayload,
+  draftUtility,
+  formatMiles,
+  ordersForDay,
+  type OrderFormValue,
+} from '../../../panel/panel-access';
+import { apiErrorMessage, serverUnavailable } from '../../../panel/auth.interceptor';
+import { ORDER_ABSENT_MESSAGE, formatCop, formatIsoDate, orderStatusLabel } from '../../../panel/panel-text';
+import { CreateOrderRequest } from '../../../panel/panel.models';
+import { Modal } from '../../../shared/modal';
+import { SegmentedOption, SegmentedToggle } from '../../../shared/segmented-toggle';
+
+interface DraftRow extends OrderFormValue {
+  key: string;
+}
+
+@Component({
+  selector: 'app-panel-ordenes',
+  imports: [Modal, SegmentedToggle],
+  styleUrl: './panel-ordenes.css',
+  templateUrl: './panel-ordenes.html',
+})
+export class PanelOrdenes {
+  private readonly api = inject(PanelApi);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
+  protected readonly formatCop = formatCop;
+  protected readonly formatIsoDate = formatIsoDate;
+  protected readonly orderStatusLabel = orderStatusLabel;
+  protected readonly draftUtility = draftUtility;
+  protected readonly today = bogotaToday();
+  protected readonly ORDER_ABSENT_MESSAGE = ORDER_ABSENT_MESSAGE;
+  protected readonly estadoOptions: SegmentedOption<OrderStatus>[] = [
+    { value: 'LISTA', label: 'Lista' },
+    { value: 'ENTREGADA', label: 'Entregada' },
+  ];
+  protected readonly loading = signal(true);
+  protected readonly sending = signal(false);
+  protected readonly example = signal(false);
+  protected readonly errorMessage = signal('');
+  protected readonly modalError = signal('');
+  protected readonly modal = signal<'closed' | 'confirm' | 'done' | 'deliver' | 'deliver-error'>('closed');
+  protected readonly deliverTarget = signal<LabOrder | null>(null);
+  protected readonly savedLocally = signal(false);
+  protected readonly fecha = signal(this.today);
+  protected readonly query = signal('');
+  protected readonly saved = signal<LabOrder[]>([]);
+  protected readonly drafts = signal<DraftRow[]>(initialDrafts());
+  private pending: { payload: CreateOrderRequest; estado: OrderStatus }[] = [];
+
+  protected readonly isToday = computed(() => this.fecha() === this.today);
+  protected readonly visibleOrders = computed(() => ordersForDay(this.saved(), this.fecha(), this.query()));
+
+  constructor() {
+    this.load();
+  }
+
+  protected showToday(): void {
+    if (this.fecha() === this.today) {
+      return;
+    }
+    this.fecha.set(this.today);
+    this.load();
+  }
+
+  protected chooseDate(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return;
+    }
+    if (value === this.fecha()) {
+      return;
+    }
+    this.fecha.set(value);
+    this.load();
+  }
+
+  protected setQuery(value: string): void {
+    this.query.set(value);
+  }
+
+  protected addRow(): void {
+    this.drafts.update((rows) => [...rows, emptyDraft()]);
+    afterNextRender(
+      () => {
+        const inputs = this.host.nativeElement.querySelectorAll<HTMLInputElement>('tr.draft input[aria-label="Orden"]');
+        inputs[inputs.length - 1]?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** Como en Excel: al escribir en la última fila aparece otra vacía debajo. */
+  protected updateDraft(key: string, field: keyof OrderFormValue, value: string): void {
+    this.drafts.update((rows) => withTrailingBlank(rows.map((row) => (row.key === key ? { ...row, [field]: value } : row))));
+  }
+
+  protected updateMoney(key: string, field: 'costo' | 'precio', event: Event): void {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement)) {
+      return;
+    }
+    const caret = input.selectionStart ?? input.value.length;
+    const digitsBefore = input.value.slice(0, caret).replace(/\D/g, '').length;
+    const formatted = formatMiles(input.value);
+    input.value = formatted;
+    this.updateDraft(key, field, formatted);
+    const nextCaret = caretAfterDigits(formatted, digitsBefore);
+    input.setSelectionRange(nextCaret, nextCaret);
+  }
+
+  protected utilityText(costo: string, precio: string): string {
+    const value = draftUtility(costo, precio);
+    return value === null ? '—' : formatCop(value);
+  }
+
+  protected inputValue(event: Event): string {
+    const target = event.target;
+    if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) {
+      return target.value;
+    }
+    return '';
+  }
+
+  /** Solo LISTA → ENTREGADA, con confirmación. ENTREGADA no se revierte desde la interfaz. */
+  protected requestEstado(orden: LabOrder, value: OrderStatus): void {
+    if (orden.estado !== 'LISTA' || value !== 'ENTREGADA') {
+      return;
+    }
+    this.deliverTarget.set(orden);
+    this.modalError.set('');
+    this.modal.set('deliver');
+  }
+
+  protected cancelDeliver(): void {
+    if (this.sending()) {
+      return;
+    }
+    this.deliverTarget.set(null);
+    this.modal.set('closed');
+  }
+
+  protected confirmDeliver(): void {
+    const orden = this.deliverTarget();
+    if (!orden || this.sending()) {
+      return;
+    }
+    const estado: OrderStatus = 'ENTREGADA';
+    this.sending.set(true);
+    this.api.updateOrder(orden.id, { estado }).subscribe({
+      next: () => {
+        this.sending.set(false);
+        this.applyEstado(orden.id, estado);
+        this.deliverTarget.set(null);
+        this.modal.set('closed');
+      },
+      error: (error: unknown) => {
+        this.sending.set(false);
+        if (serverUnavailable(error)) {
+          this.applyEstado(orden.id, estado);
+          this.errorMessage.set('Sin conexión, el estado quedó solo en este equipo.');
+          this.deliverTarget.set(null);
+          this.modal.set('closed');
+          return;
+        }
+        this.modalError.set(apiErrorMessage(error, 'No pudimos marcar la orden como entregada.'));
+        this.modal.set('deliver-error');
+      },
+    });
+  }
+
+  protected askToFinish(): void {
+    const filled = this.drafts().filter((row) => !blankDraft(row));
+    if (filled.length === 0) {
+      this.errorMessage.set('Agrega al menos una orden del día.');
+      return;
+    }
+    const payloads: { payload: CreateOrderRequest; estado: OrderStatus }[] = [];
+    for (const row of filled) {
+      const result = createOrderPayload(row);
+      if ('error' in result) {
+        this.errorMessage.set(result.error);
+        return;
+      }
+      payloads.push({ payload: result.payload, estado: 'LISTA' });
+    }
+    this.pending = payloads;
+    this.errorMessage.set('');
+    this.modalError.set('');
+    this.savedLocally.set(false);
+    this.modal.set('confirm');
+  }
+
+  protected keepEditing(): void {
+    if (this.sending()) {
+      return;
+    }
+    this.modal.set('closed');
+  }
+
+  protected confirmFinish(): void {
+    this.sending.set(true);
+    this.modalError.set('');
+    this.api.arriveOrders(this.pending.map((item) => item.payload)).subscribe({
+      next: () => {
+        this.sending.set(false);
+        this.drafts.set(initialDrafts());
+        this.modal.set('done');
+        this.load();
+      },
+      error: (error: unknown) => {
+        this.sending.set(false);
+        if (serverUnavailable(error)) {
+          this.keepLocalArrivals(this.pending);
+          this.drafts.set(initialDrafts());
+          this.savedLocally.set(true);
+          this.modal.set('done');
+          return;
+        }
+        this.modalError.set(
+          apiErrorMessage(error, 'No pudimos avisar que las órdenes ya están en el local. Siguen editables.'),
+        );
+      },
+    });
+  }
+
+  private applyEstado(id: string, estado: OrderStatus): void {
+    this.saved.update((orders) => orders.map((order) => (order.id === id ? { ...order, estado } : order)));
+  }
+
+  private keepLocalArrivals(items: { payload: CreateOrderRequest; estado: OrderStatus }[]): void {
+    const arrived: LabOrder[] = items.map(({ payload, estado }) => ({
+      id: `local-${crypto.randomUUID()}`,
+      numeroOrden: payload.numeroOrden,
+      laboratorio: payload.laboratorio,
+      fechaVenta: payload.fechaVenta,
+      fechaLlegada: this.today,
+      nombrePaciente: payload.nombrePaciente,
+      telefono: payload.telefono,
+      tipoLente: payload.tipoLente,
+      costo: payload.costo,
+      precio: payload.precio,
+      utilidad: payload.precio - payload.costo,
+      casilla: payload.casilla,
+      estado,
+    }));
+    this.saved.update((orders) => [...arrived, ...orders]);
+  }
+
+  protected closeDone(): void {
+    this.modal.set('closed');
+  }
+
+  /** Agendify entrega las órdenes por fecha de llegada: se pide solo el día que se está viendo. */
+  private load(): void {
+    const fecha = this.fecha();
+    this.loading.set(true);
+    this.errorMessage.set('');
+    this.api.orders({ from: fecha }).subscribe({
+      next: (ordenes) => {
+        if (fecha !== this.fecha()) {
+          return;
+        }
+        this.saved.set(ordenes);
+        this.example.set(false);
+        this.loading.set(false);
+      },
+      error: (error: unknown) => {
+        if (fecha !== this.fecha()) {
+          return;
+        }
+        if (serverUnavailable(error)) {
+          // En modo de ejemplo se conservan los cambios hechos en este equipo.
+          if (!this.example()) {
+            this.saved.set(demoOrders(this.today));
+          }
+          this.example.set(true);
+        } else {
+          this.saved.set([]);
+          this.example.set(false);
+          this.errorMessage.set(apiErrorMessage(error, 'No pudimos cargar las órdenes. Inténtalo de nuevo.'));
+        }
+        this.loading.set(false);
+      },
+    });
+  }
+}
+
+function caretAfterDigits(value: string, digitsBefore: number): number {
+  if (digitsBefore <= 0) {
+    return 0;
+  }
+  let seen = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    if (/\d/.test(value[index] ?? '')) {
+      seen += 1;
+    }
+    if (seen === digitsBefore) {
+      return index + 1;
+    }
+  }
+  return value.length;
+}
+
+
+const INITIAL_DRAFT_ROWS = 2;
+
+function initialDrafts(): DraftRow[] {
+  return Array.from({ length: INITIAL_DRAFT_ROWS }, emptyDraft);
+}
+
+function withTrailingBlank(rows: DraftRow[]): DraftRow[] {
+  const last = rows[rows.length - 1];
+  return last && blankDraft(last) ? rows : [...rows, emptyDraft()];
+}
+
+function emptyDraft(): DraftRow {
+  return {
+    key: crypto.randomUUID(),
+    numeroOrden: '',
+    laboratorio: '',
+    fechaVenta: '',
+    nombrePaciente: '',
+    telefono: '',
+    tipoLente: '',
+    costo: '',
+    precio: '',
+    casilla: '',
+  };
+}

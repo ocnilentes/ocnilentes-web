@@ -1,1 +1,466 @@
-/* You can add global styles to this file, and also import other style files */
+:root {
+  /* Marca (docs/marca/MARCA.md, valores exactos del PDF de rebranding) */
+  --brand-navy: #071656;
+  --brand-deep: #132795;
+  --brand-blue: #2d68f9;
+  --brand-cyan: #00b1e5;
+  --brand-aqua: #4dfff6;
+  --brand-bg: #f3f9ff;
+  --brand-on-dark: #f3faff;
+  --grad-blue: linear-gradient(135deg, #2d68f9, #142796);
+  --grad-cyan: linear-gradient(135deg, #00b1e5, #4dfff6);
+
+  /* Semánticos: los componentes usan estos, no los de marca */
+  --text: var(--brand-navy);
+  --muted: #4a5578;
+  --bg: var(--brand-bg);
+  --surface: #ffffff;
+  --line: #e2e9f5;
+  --field: #eef3fb;
+  --action: var(--brand-blue);
+  --action-hover: var(--brand-deep);
+  --action-text: #ffffff;
+  --notice: #b42318;
+  --danger: #c43d3d;
+  --success: var(--brand-blue);
+
+  /* Forma */
+  --radius-sm: 0.75rem;
+  --radius: 1.25rem;
+  --radius-lg: 1.75rem;
+  --radius-pill: 999px;
+  --shadow: 0 16px 40px rgba(7, 22, 86, 0.08);
+  --shadow-lg: 0 24px 60px rgba(7, 22, 86, 0.18);
+
+  --font: 'Montserrat', system-ui, sans-serif;
+
+  color: var(--text);
+  background: var(--bg);
+  font-family: var(--font);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--action);
+}
+
+a:focus-visible,
+[tabindex='0']:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid var(--action);
+  outline-offset: 3px;
+}
+
+.sheet,
+.panel-card {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.sheet {
+  width: min(28rem, calc(100% - 2rem));
+  margin: 2.5rem auto;
+  padding: 2rem 1.75rem;
+}
+
+.sheet > .brand-logo {
+  margin-bottom: 1.75rem;
+}
+
+.panel-card {
+  padding: 1.35rem 1.35rem 1.1rem;
+}
+
+.panel-card h1,
+.sheet h1 {
+  margin: 0 0 0.35rem;
+  font-size: clamp(1.6rem, 1.2rem + 1.2vw, 2.1rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.panel-card h2,
+.sheet h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.panel-card p,
+.sheet p {
+  margin: 0 0 0.8rem;
+  color: var(--muted);
+}
+
+.panel-card section {
+  margin-top: 1.4rem;
+}
+
+.card-head,
+.card-foot,
+.modal-actions,
+.card-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card-foot,
+.modal-actions {
+  justify-content: flex-end;
+  margin-top: 0.9rem;
+}
+
+button,
+.choices a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  border: 0;
+  border-radius: var(--radius-pill);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+button,
+.choices a {
+  background: var(--action);
+  color: var(--action-text);
+  cursor: pointer;
+}
+
+button:not(:disabled):not(.ghost):not(.plain):not(.day-toggle):not([aria-pressed='false']):hover,
+.choices a:hover {
+  background: var(--action-hover);
+}
+
+button.ghost,
+button.day-toggle,
+button[aria-pressed='false'] {
+  background: var(--surface);
+  color: var(--action);
+  border: 1px solid var(--line);
+}
+
+button.ghost:not(:disabled):hover,
+button[aria-pressed='false']:not(:disabled):hover {
+  border-color: var(--action);
+}
+
+button.day-toggle {
+  width: 100%;
+  justify-content: space-between;
+  margin-bottom: 0.45rem;
+  border-radius: 0.95rem;
+  font-weight: 650;
+}
+
+button.day-toggle[aria-expanded='true'] {
+  border-color: var(--action);
+  color: var(--action);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.switch {
+  display: flex;
+  gap: 0.4rem;
+}
+
+/* ---------- Barra de filtros de las vistas del panel ---------- */
+
+.view-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 1.25rem;
+}
+
+.view-head .lead {
+  margin: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.35rem;
+  background: var(--field);
+  border-radius: var(--radius);
+}
+
+.toolbar .today {
+  min-height: 2.5rem;
+  padding-inline: 1.1rem;
+}
+
+.toolbar .today[aria-pressed='false'] {
+  border-color: transparent;
+}
+
+.toolbar input,
+.toolbar select {
+  width: auto;
+  min-height: 2.5rem;
+  padding-inline: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+
+.toolbar select {
+  padding-right: 2.25rem;
+  font-weight: 600;
+}
+
+.toolbar input[type='search'] {
+  width: 17rem;
+  max-width: 100%;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  font-weight: 700;
+  background: var(--surface);
+  border-radius: var(--radius-pill);
+}
+
+/* ---------- Estados vacíos / error con OCNI ---------- */
+
+.state {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 2.5rem 1rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.state img {
+  width: auto;
+  height: 7.5rem;
+}
+
+.state p {
+  margin: 0;
+}
+
+@media (max-width: 800px) {
+  .view-head {
+    align-items: stretch;
+  }
+
+  .toolbar {
+    width: 100%;
+  }
+
+  .toolbar input {
+    flex: 1;
+  }
+}
+
+.inline-field,
+.create-grid label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 10rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.create-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+
+label {
+  color: var(--muted);
+}
+
+input,
+select {
+  width: 100%;
+  min-height: 2.6rem;
+  padding: 0.45rem 0.7rem;
+  color: var(--text);
+  font: inherit;
+  background: var(--field);
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+/* ---------- Tablas del panel (estructura de «Visitas», docs/diseño/) ---------- */
+
+/* Marco suave: deja ver dónde corta el desplazamiento horizontal. */
+.table-scroll {
+  max-height: min(44rem, calc(100dvh - 16rem));
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.data-table {
+  width: 100%;
+  min-width: 46rem;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.data-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.9rem 0.75rem;
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  background: var(--field);
+}
+
+.data-table td {
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+
+.data-table tbody tr:hover td {
+  background: #f8fbff;
+}
+
+.data-table input,
+.data-table select {
+  min-width: 8rem;
+  min-height: 2.4rem;
+  padding: 0.3rem 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.data-table input:hover,
+.data-table select:hover {
+  border-color: #c9d6ec;
+}
+
+.note {
+  padding: 0.75rem 1rem;
+  color: var(--text);
+  background: #e6efff;
+  border-radius: var(--radius-sm);
+}
+
+.notice {
+  color: var(--notice);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto;
+    transition: none;
+  }
+}
+
+/* Logo en páginas tipo hoja */
+.home-title {
+  margin-bottom: 1.5rem;
+}
+
+.home-title .brand-logo {
+  font-size: 2.4rem;
+}
+
+.logo-link {
+  display: inline-block;
+  margin-bottom: 1.75rem;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+/* Formularios y accesos en páginas tipo hoja */
+.sheet form {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.sheet form label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.sheet form button[type='submit'] {
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+.choices {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.module-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+.module-cards a {
+  padding: 1.5rem;
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-decoration: none;
+  background: var(--field);
+  border-radius: var(--radius);
+}
+
+.module-cards a:hover {
+  color: var(--action-text);
+  background: var(--action);
+}

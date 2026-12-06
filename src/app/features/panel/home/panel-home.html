@@ -1,0 +1,13 @@
+<main class="panel-card">
+  <h1>Panel</h1>
+  @if (modules().length === 0) {
+    <p class="notice" role="alert">{{ noAccess() ? NO_ACCESS_MESSAGE : 'Tu rol no tiene módulos asignados. Pide acceso a administración.' }}</p>
+  } @else {
+    <p>Elige un módulo.</p>
+    <nav class="module-cards" aria-label="Módulos">
+      @for (module of modules(); track module.path) {
+        <a [routerLink]="module.path">{{ module.label }}</a>
+      }
+    </nav>
+  }
+</main>

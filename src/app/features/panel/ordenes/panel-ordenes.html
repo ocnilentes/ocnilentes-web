@@ -1,0 +1,172 @@
+<main class="panel-card">
+  <header class="view-head">
+    <div>
+      <h1>Órdenes</h1>
+      <p class="lead">Una hoja por día. Al finalizar quedan listas para entregar; cuando el paciente las recoge, márcalas como entregadas.</p>
+    </div>
+    <div class="toolbar" role="group" aria-label="Filtros de las órdenes">
+      <button type="button" class="today" [attr.aria-pressed]="isToday()" (click)="showToday()">Hoy</button>
+      <input type="date" aria-label="Fecha de las órdenes" [value]="fecha()" (change)="chooseDate($event)" />
+      <input
+        type="search"
+        placeholder="Paciente o número de orden"
+        aria-label="Buscar por paciente o número de orden"
+        [value]="query()"
+        (input)="setQuery(inputValue($event))"
+      />
+    </div>
+  </header>
+
+  @if (example()) {
+    <p class="note">Sin conexión se muestra un ejemplo. No son órdenes reales.</p>
+  }
+  @if (errorMessage()) {
+    <p class="notice" role="alert">{{ errorMessage() }}</p>
+  }
+
+  <section class="orders">
+    <div class="section-head">
+      <div>
+        <h2>{{ isToday() ? 'Órdenes de hoy' : 'Órdenes del ' + formatIsoDate(fecha()) }}</h2>
+        @if (isToday()) {
+          <p class="hint">Llegada {{ formatIsoDate(today) }}. Escribe una fila por orden que llegó al local; al llenar la última aparece otra.</p>
+        }
+      </div>
+    </div>
+
+    @if (loading()) {
+      <p class="state" role="status">Cargando órdenes…</p>
+    } @else if (!isToday() && visibleOrders().length === 0) {
+      <div class="state">
+        <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
+        <p>{{ query() ? ORDER_ABSENT_MESSAGE : 'No hay órdenes ese día.' }}</p>
+      </div>
+    } @else {
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Hoja de órdenes, desplazable">
+        <table class="data-table orders-table">
+          <thead>
+            <tr>
+              <th scope="col">Orden</th>
+              <th scope="col">Laboratorio</th>
+              <th scope="col">Fecha de venta</th>
+              <th scope="col">Paciente</th>
+              <th scope="col">Teléfono</th>
+              <th scope="col">Tipo de lente</th>
+              <th scope="col" class="money">Costo</th>
+              <th scope="col" class="money">Precio</th>
+              <th scope="col" class="money">Utilidad</th>
+              <th scope="col">Casilla</th>
+              <th scope="col">Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (orden of visibleOrders(); track orden.id) {
+              <tr [class.is-delivered]="orden.estado === 'ENTREGADA'">
+                <td class="numero">{{ orden.numeroOrden }}</td>
+                <td>{{ orden.laboratorio }}</td>
+                <td>{{ formatIsoDate(orden.fechaVenta) }}</td>
+                <td class="paciente">{{ orden.nombrePaciente }}</td>
+                <td>{{ orden.telefono }}</td>
+                <td>{{ orden.tipoLente }}</td>
+                <td class="money">{{ formatCop(orden.costo) }}</td>
+                <td class="money">{{ formatCop(orden.precio) }}</td>
+                <td class="money utilidad">{{ formatCop(orden.utilidad) }}</td>
+                <td>{{ orden.casilla }}</td>
+                <td>
+                  <app-segmented-toggle
+                    [label]="'Estado de la orden ' + orden.numeroOrden"
+                    [options]="estadoOptions"
+                    [value]="orden.estado"
+                    [disabled]="orden.estado === 'ENTREGADA'"
+                    (picked)="requestEstado(orden, $event)"
+                  />
+                </td>
+              </tr>
+            }
+            @if (query() && visibleOrders().length === 0) {
+              <tr><td colspan="11" class="empty-row">{{ ORDER_ABSENT_MESSAGE }}</td></tr>
+            }
+            @if (isToday()) {
+              @for (row of drafts(); track row.key) {
+                <tr class="draft">
+                  <td><input aria-label="Orden" type="text" [value]="row.numeroOrden" (input)="updateDraft(row.key, 'numeroOrden', inputValue($event))" /></td>
+                  <td><input aria-label="Laboratorio" type="text" [value]="row.laboratorio" (input)="updateDraft(row.key, 'laboratorio', inputValue($event))" /></td>
+                  <td><input aria-label="Fecha de venta" type="date" [value]="row.fechaVenta" (input)="updateDraft(row.key, 'fechaVenta', inputValue($event))" /></td>
+                  <td><input aria-label="Paciente" type="text" [value]="row.nombrePaciente" (input)="updateDraft(row.key, 'nombrePaciente', inputValue($event))" /></td>
+                  <td><input aria-label="Teléfono" type="tel" [value]="row.telefono" (input)="updateDraft(row.key, 'telefono', inputValue($event))" /></td>
+                  <td><input aria-label="Tipo de lente" type="text" [value]="row.tipoLente" (input)="updateDraft(row.key, 'tipoLente', inputValue($event))" /></td>
+                  <td class="money"><input aria-label="Costo" type="text" inputmode="numeric" [value]="row.costo" (input)="updateMoney(row.key, 'costo', $event)" /></td>
+                  <td class="money"><input aria-label="Precio" type="text" inputmode="numeric" [value]="row.precio" (input)="updateMoney(row.key, 'precio', $event)" /></td>
+                  <td class="money utilidad">{{ utilityText(row.costo, row.precio) }}</td>
+                  <td><input aria-label="Casilla" type="text" class="casilla" [value]="row.casilla" (input)="updateDraft(row.key, 'casilla', inputValue($event))" /></td>
+                  <td class="draft-status">Al finalizar: lista</td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (isToday()) {
+        <div class="card-foot sheet-actions">
+          <button type="button" class="ghost add-row" (click)="addRow()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+            Agregar fila
+          </button>
+          <button type="button" class="finish" (click)="askToFinish()">Finalizar</button>
+        </div>
+      }
+    }
+  </section>
+</main>
+
+@switch (modal()) {
+  @case ('confirm') {
+    <app-modal
+      heading="¿Finalizar las órdenes de hoy?"
+      confirmLabel="Finalizar"
+      cancelLabel="Seguir editando"
+      [busy]="sending()"
+      (confirmed)="confirmFinish()"
+      (cancelled)="keepEditing()"
+    >
+      <p>Las filas que estás editando quedan en el local, listas para entregar, y se puede avisar al paciente. Cuando las recoja, marca Entregada para no volver a recordar.</p>
+      @if (modalError()) {
+        <p class="notice" role="alert">{{ modalError() }}</p>
+      }
+    </app-modal>
+  }
+  @case ('done') {
+    <app-modal heading="Quedaron listas para entregar" confirmLabel="Listo" (confirmed)="closeDone()" (cancelled)="closeDone()">
+      @if (savedLocally()) {
+        <p>Sin conexión, el aviso quedó solo en este equipo. Desde aquí no se manda el mensaje.</p>
+      } @else {
+        <p>El servidor ya puede enviar el aviso. Desde aquí no se manda el mensaje.</p>
+      }
+    </app-modal>
+  }
+  @case ('deliver') {
+    <app-modal
+      [heading]="'¿Marcar la orden ' + (deliverTarget()?.numeroOrden ?? '') + ' como entregada?'"
+      confirmLabel="Sí, entregada"
+      cancelLabel="Cancelar"
+      [busy]="sending()"
+      (confirmed)="confirmDeliver()"
+      (cancelled)="cancelDeliver()"
+    >
+      <p>{{ deliverTarget()?.nombrePaciente }} ya recogió sus lentes. Esto corta el recordatorio y no se puede deshacer desde el panel.</p>
+    </app-modal>
+  }
+  @case ('deliver-error') {
+    <app-modal
+      variant="error"
+      heading="Lo sentimos"
+      confirmLabel="Volver a intentar"
+      cancelLabel="Cancelar"
+      [busy]="sending()"
+      (confirmed)="confirmDeliver()"
+      (cancelled)="cancelDeliver()"
+    >
+      <p>{{ modalError() }}</p>
+    </app-modal>
+  }
+}

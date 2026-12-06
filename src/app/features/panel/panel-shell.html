@@ -1,0 +1,186 @@
+<div class="workspace" [class.is-collapsed]="collapsed()" [class.drawer-open]="drawerOpen()">
+  <header class="topbar">
+    <button
+      #menuButton
+      type="button"
+      class="plain icon-button menu-button"
+      aria-controls="panel-nav"
+      [attr.aria-expanded]="drawerOpen()"
+      [attr.aria-label]="drawerOpen() ? 'Cerrar menú' : 'Abrir menú'"
+      (click)="toggleDrawer()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
+    </button>
+
+    <a routerLink="/panel" class="topbar-logo" aria-label="Ocnilentes, inicio del panel"><app-brand-logo /></a>
+
+    <div class="user-menu" #userMenu>
+      <button
+        type="button"
+        class="plain user-button"
+        aria-controls="user-menu-list"
+        [attr.aria-expanded]="userMenuOpen()"
+        (click)="toggleUserMenu()"
+      >
+        <svg class="user-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path d="M5 19.5c1.2-3.3 3.9-5 7-5s5.8 1.7 7 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+        <span class="user-greeting">Hola, {{ session.usuario()?.nombre }}</span>
+        <svg class="chevron" [class.is-open]="userMenuOpen()" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+      @if (userMenuOpen()) {
+        <div class="user-dropdown" id="user-menu-list">
+          <p class="user-dropdown-name">{{ session.usuario()?.nombre }}</p>
+          <p class="user-dropdown-role">{{ roleName() }}</p>
+          <button type="button" class="plain dropdown-item" (click)="openPasswordModal()">Cambiar contraseña</button>
+          <button type="button" class="plain dropdown-logout" (click)="logout()">Cerrar sesión</button>
+        </div>
+      }
+    </div>
+  </header>
+
+  <button type="button" class="plain drawer-backdrop" tabindex="-1" aria-hidden="true" (click)="closeDrawer()"></button>
+
+  <aside class="side" id="panel-nav" aria-label="Menú del panel">
+    <button type="button" class="plain icon-button drawer-close" aria-label="Cerrar menú" (click)="closeDrawer()">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
+    </button>
+    <button
+      type="button"
+      class="plain nav-toggle"
+      [attr.aria-expanded]="!collapsed()"
+      [attr.aria-label]="collapsed() ? 'Expandir menú' : 'Contraer menú'"
+      (click)="toggleNav()"
+    >
+      <svg class="nav-icon" [class.is-flipped]="collapsed()" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M14.5 6.5 9 12l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </button>
+
+    <div class="profile">
+      <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+      <div class="profile-copy">
+        <p class="profile-name">{{ session.usuario()?.nombre }}</p>
+        <p class="profile-role">{{ roleName() }}</p>
+      </div>
+    </div>
+
+    <nav aria-label="Módulos">
+      @for (module of modules(); track module.path) {
+        <a [routerLink]="module.path" routerLinkActive="is-active" ariaCurrentWhenActive="page" [title]="module.label">
+          @if (module.path === 'citas') {
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+              <path d="M8 3.5v3M16 3.5v3M4 9.5h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          } @else if (module.path === 'usuarios') {
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="9" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+              <path d="M3.5 19c.9-3 3-4.6 5.5-4.6s4.6 1.6 5.5 4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              <path d="M15.5 5.6a3 3 0 0 1 0 5.8M17.5 14.6c1.5.6 2.5 2 3 4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          } @else {
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 4.5h8.5L20 8v11.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 6 19.5v-13A1.5 1.5 0 0 1 7.5 5H8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+              <path d="M9.5 12.5h6M9.5 16h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          }
+          <span class="nav-label">{{ module.label }}</span>
+        </a>
+      }
+    </nav>
+
+    <button type="button" class="plain logout" title="Cerrar sesión" (click)="logout()">
+      <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M10 7V5.5A1.5 1.5 0 0 1 11.5 4h7A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 10 18.5V17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        <path d="M4 12h10M11 8.5 14.5 12 11 15.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span class="nav-label">Cerrar sesión</span>
+    </button>
+  </aside>
+
+  <div class="workspace-main">
+    <router-outlet />
+  </div>
+</div>
+
+@switch (passwordModal()) {
+  @case ('form') {
+    <app-modal
+      heading="Cambiar mi contraseña"
+      confirmLabel="Cambiar contraseña"
+      cancelLabel="Cancelar"
+      busyLabel="Guardando…"
+      [busy]="passwordSending()"
+      (confirmed)="submitPassword()"
+      (cancelled)="closePasswordModal()"
+    >
+      <form class="password-form" novalidate (keydown.enter)="onPasswordEnter($event)" (submit)="$event.preventDefault()">
+        <label>
+          Contraseña actual
+          <input
+            data-autofocus
+            name="actual"
+            type="password"
+            autocomplete="current-password"
+            [value]="passwordForm().actual"
+            [attr.aria-invalid]="!!passwordErrors().actual"
+            aria-describedby="actual-error"
+            (input)="setPasswordField('actual', $event)"
+          />
+          @if (passwordErrors().actual) {
+            <span class="field-error" id="actual-error">{{ passwordErrors().actual }}</span>
+          }
+        </label>
+        <label>
+          Contraseña nueva
+          <input
+            name="nueva"
+            type="password"
+            autocomplete="new-password"
+            maxlength="72"
+            [value]="passwordForm().nueva"
+            [attr.aria-invalid]="!!passwordErrors().nueva"
+            aria-describedby="nueva-error"
+            (input)="setPasswordField('nueva', $event)"
+          />
+          <span class="hint">De 8 a 72 caracteres.</span>
+          @if (passwordErrors().nueva) {
+            <span class="field-error" id="nueva-error">{{ passwordErrors().nueva }}</span>
+          }
+        </label>
+        <label>
+          Confirmar contraseña nueva
+          <input
+            name="confirmacion"
+            type="password"
+            autocomplete="new-password"
+            maxlength="72"
+            [value]="passwordForm().confirmacion"
+            [attr.aria-invalid]="!!passwordErrors().confirmacion"
+            aria-describedby="confirmacion-error"
+            (input)="setPasswordField('confirmacion', $event)"
+          />
+          @if (passwordErrors().confirmacion) {
+            <span class="field-error" id="confirmacion-error">{{ passwordErrors().confirmacion }}</span>
+          }
+        </label>
+      </form>
+      @if (passwordError()) {
+        <p class="notice" role="alert">{{ passwordError() }}</p>
+      }
+    </app-modal>
+  }
+  @case ('done') {
+    <app-modal heading="Tu contraseña quedó cambiada" confirmLabel="Listo" (confirmed)="closePasswordModal()" (cancelled)="closePasswordModal()">
+      <p>La próxima vez que ingreses, usa la contraseña nueva.</p>
+    </app-modal>
+  }
+}

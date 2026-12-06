@@ -1,0 +1,171 @@
+/* Agenda con la estructura de la tabla «Visitas» (docs/diseño/) y tonos suaves de marca. */
+
+/* ---------- Tabla ---------- */
+
+.day + .day {
+  margin-top: 1.75rem;
+}
+
+.day-title {
+  position: sticky;
+  left: 0;
+  margin: 0;
+  padding: 1rem 0.75rem 0.75rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.agenda {
+  min-width: 56rem;
+}
+
+.agenda.is-editable {
+  min-width: 66rem;
+}
+
+.agenda:not(.is-editable) td {
+  padding-block: 0.9rem;
+}
+
+.agenda tbody tr:hover td {
+  background: #f8fbff;
+}
+
+.hora {
+  width: 4.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.nombre {
+  font-weight: 600;
+}
+
+.observacion {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
+/* Marca a la izquierda de la fila según la asistencia. */
+.agenda tr.tone-confirmado .hora {
+  box-shadow: inset 4px 0 0 #2d68f9;
+}
+
+.agenda tr.tone-llego .hora {
+  box-shadow: inset 4px 0 0 #e0a100;
+}
+
+.agenda tr.tone-asistio .hora {
+  box-shadow: inset 4px 0 0 #1f9d60;
+}
+
+.agenda tr.tone-no-asistio .hora {
+  box-shadow: inset 4px 0 0 #d64545;
+}
+
+/* Almuerzo: franja neutra, no agendable. */
+.agenda tr.lunch td {
+  color: var(--muted);
+  background: repeating-linear-gradient(-45deg, #f6f8fc 0 10px, #eef2f8 10px 20px);
+}
+
+.lunch-label {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.row-action {
+  width: 1%;
+  text-align: right;
+}
+
+.row-save {
+  min-height: 2.4rem;
+  padding: 0.3rem 1rem;
+  font-size: 0.88rem;
+}
+
+.row-error td {
+  padding-block: 0.5rem;
+  color: var(--notice);
+  background: #fff5f5;
+}
+
+/* ---------- Etiquetas de asistencia (texto + color, nunca solo color) ---------- */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  border-radius: var(--radius-pill);
+}
+
+.pill::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+.agenda .pill-select {
+  min-width: 9.5rem;
+  padding-left: 0.9rem;
+  font-weight: 700;
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+}
+
+.agenda .pill-select::before {
+  content: none;
+}
+
+.pill-select option {
+  color: var(--text);
+  font-weight: 500;
+  background: var(--surface);
+}
+
+.pill.tone-confirmado,
+.agenda .pill-select.tone-confirmado {
+  color: #1d3fb0;
+  background: #e6efff;
+}
+
+.pill.tone-llego,
+.agenda .pill-select.tone-llego {
+  color: #7a4b00;
+  background: #fff1cc;
+}
+
+.pill.tone-asistio,
+.agenda .pill-select.tone-asistio {
+  color: #116b3f;
+  background: #ddf5e8;
+}
+
+.pill.tone-no-asistio,
+.agenda .pill-select.tone-no-asistio {
+  color: #a8201a;
+  background: #fde4e4;
+}
+
+.pill.tone-none,
+.agenda .pill-select.tone-none {
+  color: var(--muted);
+  background: #eef1f6;
+}
+
+/* Los tonos de fila solo pintan la etiqueta y la marca izquierda, no toda la fila. */
+tr.tone-confirmado,
+tr.tone-llego,
+tr.tone-asistio,
+tr.tone-no-asistio {
+  color: inherit;
+  background: none;
+}

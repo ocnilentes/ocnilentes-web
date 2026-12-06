@@ -1,0 +1,337 @@
+<main class="panel-card">
+  <header class="view-head">
+    <div>
+      <h1>Usuarios</h1>
+      <p class="lead">Quién entra al panel y qué puede hacer. El usuario de ingreso no se puede cambiar después de crearlo.</p>
+    </div>
+    <button type="button" class="new-user" (click)="openCreate()">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+      Nuevo usuario
+    </button>
+  </header>
+
+  @if (example()) {
+    <p class="note">Sin conexión se muestra un ejemplo. No son usuarios reales y los cambios no se guardan en el servidor.</p>
+  }
+  @if (statusMessage()) {
+    <p class="note status" role="status">{{ statusMessage() }}</p>
+  }
+
+  @if (loading()) {
+    <p class="state" role="status">Cargando usuarios…</p>
+  } @else if (errorMessage()) {
+    <div class="state">
+      <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
+      <p class="notice" role="alert">{{ errorMessage() }}</p>
+      <button type="button" class="ghost" (click)="load()">Volver a intentar</button>
+    </div>
+  } @else if (users().length === 0) {
+    <div class="state">
+      <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
+      <p>Todavía no hay usuarios que puedas gestionar.</p>
+    </div>
+  } @else {
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Usuarios del panel, desplazable">
+      <table class="data-table users-table">
+        <thead>
+          <tr>
+            <th scope="col">Nombre</th>
+            <th scope="col">Usuario</th>
+            <th scope="col">Rol</th>
+            <th scope="col">Consultorio</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (user of users(); track user.id) {
+            <tr [class.is-inactive]="!user.activo" [attr.data-user]="user.usuario">
+              <td class="nombre">
+                {{ user.nombre }}
+                @if (isSelf(user)) {
+                  <span class="self">(tú)</span>
+                }
+              </td>
+              <td class="usuario">{{ user.usuario }}</td>
+              <td>{{ roleLabel(user.rol) }}</td>
+              <td>{{ user.rol === 'DOCTOR' && user.consultorio ? 'Consultorio ' + user.consultorio : '—' }}</td>
+              <td>
+                <span class="pill" [class.is-active]="user.activo">{{ user.activo ? 'Activo' : 'Inactivo' }}</span>
+              </td>
+              <td>
+                <div class="row-actions" role="group" [attr.aria-label]="'Acciones de ' + user.nombre" [title]="lockedReason(user)">
+                  <button type="button" class="ghost small" [disabled]="!canEdit(user)" (click)="openEdit(user)">Editar</button>
+                  <button
+                    type="button"
+                    class="ghost small"
+                    [class.danger]="user.activo"
+                    [disabled]="!canToggle(user)"
+                    [title]="isSelf(user) ? 'No puedes desactivarte a ti mismo.' : ''"
+                    (click)="openToggle(user)"
+                  >
+                    {{ user.activo ? 'Desactivar' : 'Activar' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="ghost small"
+                    [disabled]="!canResetPassword(user)"
+                    [title]="isSelf(user) ? 'Cambia tu contraseña desde tu menú de usuario.' : ''"
+                    (click)="openPassword(user)"
+                  >
+                    Restablecer contraseña
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</main>
+
+@switch (modal()) {
+  @case ('create') {
+    <app-modal
+      heading="Nuevo usuario"
+      confirmLabel="Crear usuario"
+      cancelLabel="Cancelar"
+      busyLabel="Guardando…"
+      [busy]="sending()"
+      (confirmed)="submit()"
+      (cancelled)="closeModal()"
+    >
+      <form class="user-form" novalidate (keydown.enter)="onEnter($event)" (submit)="$event.preventDefault()">
+        <label>
+          Usuario
+          <input
+            data-autofocus
+            name="usuario"
+            type="text"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            maxlength="60"
+            [value]="form().usuario"
+            [attr.aria-invalid]="!!fieldError('usuario')"
+            aria-describedby="usuario-hint usuario-error"
+            (input)="setField('usuario', $event)"
+          />
+          <span class="hint" id="usuario-hint">De 3 a 60 caracteres: a-z, 0-9, punto, guion o guion bajo. Se guarda en minúsculas.</span>
+          @if (fieldError('usuario')) {
+            <span class="field-error" id="usuario-error">{{ fieldError('usuario') }}</span>
+          }
+        </label>
+        <ng-container *ngTemplateOutlet="commonFields" />
+        <label>
+          Contraseña
+          <input
+            name="contrasena"
+            type="password"
+            autocomplete="new-password"
+            [attr.maxlength]="PASSWORD_MAX"
+            [value]="form().contrasena"
+            [attr.aria-invalid]="!!fieldError('contrasena')"
+            aria-describedby="contrasena-error"
+            (input)="setField('contrasena', $event)"
+          />
+          <span class="hint">De 8 a 72 caracteres.</span>
+          @if (fieldError('contrasena')) {
+            <span class="field-error" id="contrasena-error">{{ fieldError('contrasena') }}</span>
+          }
+        </label>
+        <label>
+          Confirmar contraseña
+          <input
+            name="confirmacion"
+            type="password"
+            autocomplete="new-password"
+            [attr.maxlength]="PASSWORD_MAX"
+            [value]="form().confirmacion"
+            [attr.aria-invalid]="!!fieldError('confirmacion')"
+            aria-describedby="confirmacion-error"
+            (input)="setField('confirmacion', $event)"
+          />
+          @if (fieldError('confirmacion')) {
+            <span class="field-error" id="confirmacion-error">{{ fieldError('confirmacion') }}</span>
+          }
+        </label>
+      </form>
+      @if (modalError()) {
+        <p class="notice" role="alert">{{ modalError() }}</p>
+      }
+    </app-modal>
+  }
+  @case ('edit') {
+    <app-modal
+      [heading]="'Editar a ' + (target()?.nombre ?? '')"
+      confirmLabel="Guardar cambios"
+      cancelLabel="Cancelar"
+      busyLabel="Guardando…"
+      [busy]="sending()"
+      (confirmed)="submit()"
+      (cancelled)="closeModal()"
+    >
+      <form class="user-form" novalidate (keydown.enter)="onEnter($event)" (submit)="$event.preventDefault()">
+        <p class="readonly">Usuario: <strong>{{ target()?.usuario }}</strong></p>
+        <ng-container *ngTemplateOutlet="commonFields" />
+      </form>
+      @if (roleChanged()) {
+        <p class="note warn">Al cambiar el rol, {{ target()?.nombre }} deberá volver a iniciar sesión.</p>
+      }
+      @if (modalError()) {
+        <p class="notice" role="alert">{{ modalError() }}</p>
+      }
+    </app-modal>
+  }
+  @case ('toggle') {
+    @if (target()?.activo) {
+      <app-modal
+        variant="danger"
+        [heading]="'¿Desactivar a ' + target()?.nombre + '?'"
+        confirmLabel="Desactivar"
+        cancelLabel="Cancelar"
+        busyLabel="Guardando…"
+        [busy]="sending()"
+        (confirmed)="submit()"
+        (cancelled)="closeModal()"
+      >
+        <p>{{ target()?.nombre }} deberá volver a iniciar sesión: su sesión se cierra de inmediato y no podrá entrar hasta que vuelvas a activar su usuario.</p>
+        @if (modalError()) {
+          <p class="notice" role="alert">{{ modalError() }}</p>
+        }
+      </app-modal>
+    } @else {
+      <app-modal
+        [heading]="'¿Activar a ' + target()?.nombre + '?'"
+        confirmLabel="Activar"
+        cancelLabel="Cancelar"
+        busyLabel="Guardando…"
+        [busy]="sending()"
+        (confirmed)="submit()"
+        (cancelled)="closeModal()"
+      >
+        <p>{{ target()?.nombre }} podrá volver a ingresar con su usuario y contraseña.</p>
+        @if (modalError()) {
+          <p class="notice" role="alert">{{ modalError() }}</p>
+        }
+      </app-modal>
+    }
+  }
+  @case ('password') {
+    <app-modal
+      [heading]="'Restablecer la contraseña de ' + (target()?.nombre ?? '')"
+      confirmLabel="Cambiar contraseña"
+      cancelLabel="Cancelar"
+      busyLabel="Guardando…"
+      [busy]="sending()"
+      (confirmed)="submit()"
+      (cancelled)="closeModal()"
+    >
+      <form class="user-form" novalidate (keydown.enter)="onEnter($event)" (submit)="$event.preventDefault()">
+        <p class="readonly">Usuario: <strong>{{ target()?.usuario }}</strong></p>
+        <label>
+          Contraseña nueva
+          <input
+            data-autofocus
+            name="contrasena"
+            type="password"
+            autocomplete="new-password"
+            [attr.maxlength]="PASSWORD_MAX"
+            [value]="form().contrasena"
+            [attr.aria-invalid]="!!fieldError('contrasena')"
+            aria-describedby="reset-contrasena-error"
+            (input)="setField('contrasena', $event)"
+          />
+          <span class="hint">De 8 a 72 caracteres.</span>
+          @if (fieldError('contrasena')) {
+            <span class="field-error" id="reset-contrasena-error">{{ fieldError('contrasena') }}</span>
+          }
+        </label>
+        <label>
+          Confirmar contraseña
+          <input
+            name="confirmacion"
+            type="password"
+            autocomplete="new-password"
+            [attr.maxlength]="PASSWORD_MAX"
+            [value]="form().confirmacion"
+            [attr.aria-invalid]="!!fieldError('confirmacion')"
+            aria-describedby="reset-confirmacion-error"
+            (input)="setField('confirmacion', $event)"
+          />
+          @if (fieldError('confirmacion')) {
+            <span class="field-error" id="reset-confirmacion-error">{{ fieldError('confirmacion') }}</span>
+          }
+        </label>
+      </form>
+      @if (modalError()) {
+        <p class="notice" role="alert">{{ modalError() }}</p>
+      }
+    </app-modal>
+  }
+}
+
+<!-- Nombre, rol y consultorio: iguales al crear y al editar. -->
+<ng-template #commonFields>
+  <label>
+    Nombre
+    <input
+      [attr.data-autofocus]="modal() === 'edit' ? '' : null"
+      name="nombre"
+      type="text"
+      autocomplete="off"
+      [attr.maxlength]="NAME_MAX"
+      [value]="form().nombre"
+      [attr.aria-invalid]="!!fieldError('nombre')"
+      aria-describedby="nombre-error"
+      (input)="setField('nombre', $event)"
+    />
+    @if (fieldError('nombre')) {
+      <span class="field-error" id="nombre-error">{{ fieldError('nombre') }}</span>
+    }
+  </label>
+  <label>
+    Rol
+    <select
+      name="rol"
+      [disabled]="editingSelf()"
+      [attr.aria-invalid]="!!fieldError('rol')"
+      aria-describedby="rol-hint rol-error"
+      (change)="setField('rol', $event)"
+    >
+      @if (editingSelf()) {
+        <option [value]="form().rol" selected>{{ roleLabel(target()!.rol) }}</option>
+      } @else {
+        <option value="" [selected]="form().rol === ''" disabled>Elige un rol</option>
+        @for (option of roleOptions(); track option.value) {
+          <option [value]="option.value" [selected]="form().rol === option.value">{{ option.label }}</option>
+        }
+      }
+    </select>
+    @if (editingSelf()) {
+      <span class="hint" id="rol-hint">No puedes cambiar tu propio rol.</span>
+    }
+    @if (fieldError('rol')) {
+      <span class="field-error" id="rol-error">{{ fieldError('rol') }}</span>
+    }
+  </label>
+  @if (form().rol === 'DOCTOR') {
+    <label>
+      Consultorio
+      <select
+        name="consultorio"
+        [attr.aria-invalid]="!!fieldError('consultorio')"
+        aria-describedby="consultorio-error"
+        (change)="setField('consultorio', $event)"
+      >
+        <option value="" [selected]="form().consultorio === ''" disabled>Elige el consultorio</option>
+        <option value="A" [selected]="form().consultorio === 'A'">Consultorio A</option>
+        <option value="B" [selected]="form().consultorio === 'B'">Consultorio B</option>
+      </select>
+      @if (fieldError('consultorio')) {
+        <span class="field-error" id="consultorio-error">{{ fieldError('consultorio') }}</span>
+      }
+    </label>
+  }
+</ng-template>

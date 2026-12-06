@@ -1,0 +1,267 @@
+/**
+ * Contrato en inglés de Agendify (Agendify/docs/PANEL-API-CONTRACT.md) y su traducción a los
+ * modelos en español del front. Solo este archivo y PanelApi conocen los nombres del servidor.
+ */
+import {
+  Appointment,
+  AppointmentOrigin,
+  Asistencia,
+  ChangeOwnPasswordRequest,
+  Consultorio,
+  CreateStaffUserRequest,
+  CreateAppointmentRequest,
+  CreateOrderRequest,
+  LabOrder,
+  OrderStatus,
+  PanelRole,
+  PanelUser,
+  PublicOrderStatus,
+  StaffRole,
+  StaffUser,
+  UpdateAppointmentRequest,
+  UpdateOrderRequest,
+  UpdateStaffUserRequest,
+} from './panel.models';
+
+export type WireRole = 'SUPER_ADMIN' | 'ADMIN' | 'DOCTOR' | 'RECEPTIONIST' | 'ORDER_MANAGER';
+export type WireOrderStatus = 'READY' | 'DELIVERED';
+
+export interface WireUser {
+  id: string;
+  name: string;
+  /** Puede llegar un rol que el panel aún no conoce: se trata como sin acceso. */
+  role: WireRole | string;
+  office?: Consultorio | null;
+}
+
+/** Usuario de `/panel/users`. */
+export interface WireStaffUser extends WireUser {
+  username: string;
+  active: boolean;
+}
+
+export interface WireNewStaffUser {
+  username: string;
+  password: string;
+  name: string;
+  role: WireRole;
+  office: Consultorio | null;
+}
+
+export interface WireStaffUserChanges {
+  name?: string;
+  role?: WireRole;
+  office?: Consultorio;
+  active?: boolean;
+}
+
+export interface WireLoginResponse {
+  token: string;
+  user: WireUser;
+}
+
+export interface WireAppointment {
+  id: string;
+  date: string;
+  time: string;
+  office: Consultorio;
+  patientName: string;
+  documentNumber: string;
+  phone: string;
+  notes: string | null;
+  attendance: Asistencia | null;
+  origin?: AppointmentOrigin;
+}
+
+export interface WireOrder {
+  id: string;
+  orderNumber: string;
+  laboratory: string;
+  saleDate: string;
+  arrivalDate: string;
+  patientName: string;
+  phone: string;
+  lensType: string;
+  cost: number;
+  price: number;
+  profit: number;
+  storageSlot?: string | null;
+  status: WireOrderStatus;
+  deliveredAt?: string;
+}
+
+export interface WireNewOrder {
+  orderNumber: string;
+  laboratory: string;
+  saleDate: string;
+  patientName: string;
+  phone: string;
+  lensType: string;
+  cost: number;
+  price: number;
+  storageSlot: string;
+}
+
+export interface WirePublicOrder {
+  status: WireOrderStatus | null;
+  message?: string;
+}
+
+const ROLE_FROM_WIRE: Record<WireRole, StaffRole> = {
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  ADMIN: 'ADMIN',
+  DOCTOR: 'DOCTOR',
+  RECEPTIONIST: 'RECEPCION',
+  ORDER_MANAGER: 'GESTOR_ORDENES',
+};
+
+const ROLE_TO_WIRE: Record<StaffRole, WireRole> = {
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  ADMIN: 'ADMIN',
+  DOCTOR: 'DOCTOR',
+  RECEPCION: 'RECEPTIONIST',
+  GESTOR_ORDENES: 'ORDER_MANAGER',
+};
+
+const STATUS_FROM_WIRE: Record<WireOrderStatus, OrderStatus> = { READY: 'LISTA', DELIVERED: 'ENTREGADA' };
+const STATUS_TO_WIRE: Record<OrderStatus, WireOrderStatus> = { LISTA: 'READY', ENTREGADA: 'DELIVERED' };
+
+/** Rol desconocido → `SIN_ACCESO`: la interfaz no se rompe y el usuario queda sin módulos. */
+export function roleFromWire(role: unknown): PanelRole {
+  return typeof role === 'string' && Object.hasOwn(ROLE_FROM_WIRE, role)
+    ? ROLE_FROM_WIRE[role as WireRole]
+    : 'SIN_ACCESO';
+}
+
+export function roleToWire(rol: StaffRole): WireRole {
+  return ROLE_TO_WIRE[rol];
+}
+
+export function userFromWire(user: WireUser): PanelUser {
+  return {
+    id: user.id,
+    nombre: user.name,
+    rol: roleFromWire(user.role),
+    ...(user.office ? { consultorio: user.office } : {}),
+  };
+}
+
+export function staffUserFromWire(user: WireStaffUser): StaffUser {
+  return {
+    ...userFromWire(user),
+    usuario: user.username,
+    activo: user.active !== false,
+  };
+}
+
+/** El consultorio solo viaja para Doctor; para los demás roles se manda `null`. */
+export function staffUserCreateToWire(user: CreateStaffUserRequest): WireNewStaffUser {
+  return {
+    username: user.usuario,
+    password: user.contrasena,
+    name: user.nombre,
+    role: ROLE_TO_WIRE[user.rol],
+    office: user.rol === 'DOCTOR' ? (user.consultorio ?? null) : null,
+  };
+}
+
+export function staffUserUpdateToWire(changes: UpdateStaffUserRequest): WireStaffUserChanges {
+  return {
+    ...(changes.nombre !== undefined ? { name: changes.nombre } : {}),
+    ...(changes.rol ? { role: ROLE_TO_WIRE[changes.rol] } : {}),
+    ...(changes.consultorio ? { office: changes.consultorio } : {}),
+    ...(changes.activo !== undefined ? { active: changes.activo } : {}),
+  };
+}
+
+export function ownPasswordToWire(change: ChangeOwnPasswordRequest): { currentPassword: string; newPassword: string } {
+  return { currentPassword: change.actual, newPassword: change.nueva };
+}
+
+/** El servidor guarda los celulares colombianos como 57 + 10 dígitos; en pantalla van los 10. */
+export function displayPhone(phone: string | null | undefined): string {
+  const value = (phone ?? '').trim();
+  return /^57\d{10}$/.test(value) ? value.slice(2) : value;
+}
+
+export function appointmentFromWire(cita: WireAppointment): Appointment {
+  return {
+    id: cita.id,
+    fecha: cita.date,
+    hora: cita.time,
+    consultorio: cita.office,
+    nombre: cita.patientName ?? '',
+    cedula: cita.documentNumber ?? '',
+    telefono: displayPhone(cita.phone),
+    observacion: cita.notes ?? '',
+    asistencia: cita.attendance ?? null,
+    ...(cita.origin ? { origen: cita.origin } : {}),
+  };
+}
+
+export function appointmentUpdateToWire(cita: UpdateAppointmentRequest) {
+  return {
+    patientName: cita.nombre,
+    documentNumber: cita.cedula,
+    phone: cita.telefono,
+    notes: cita.observacion,
+    attendance: cita.asistencia,
+  };
+}
+
+export function appointmentCreateToWire(cita: CreateAppointmentRequest) {
+  return {
+    date: cita.fecha,
+    time: cita.hora,
+    office: cita.consultorio,
+    ...appointmentUpdateToWire(cita),
+  };
+}
+
+export function orderFromWire(orden: WireOrder): LabOrder {
+  return {
+    id: orden.id,
+    numeroOrden: orden.orderNumber,
+    laboratorio: orden.laboratory,
+    fechaVenta: orden.saleDate,
+    fechaLlegada: orden.arrivalDate,
+    nombrePaciente: orden.patientName,
+    telefono: displayPhone(orden.phone),
+    tipoLente: orden.lensType,
+    costo: orden.cost,
+    precio: orden.price,
+    utilidad: orden.profit,
+    casilla: orden.storageSlot ?? '',
+    estado: STATUS_FROM_WIRE[orden.status],
+  };
+}
+
+export function newOrderToWire(orden: CreateOrderRequest): WireNewOrder {
+  return {
+    orderNumber: orden.numeroOrden,
+    laboratory: orden.laboratorio,
+    saleDate: orden.fechaVenta,
+    patientName: orden.nombrePaciente,
+    phone: orden.telefono,
+    lensType: orden.tipoLente,
+    cost: orden.costo,
+    price: orden.precio,
+    storageSlot: orden.casilla,
+  };
+}
+
+export function orderUpdateToWire(cambios: UpdateOrderRequest): { status?: WireOrderStatus; storageSlot?: string } {
+  return {
+    ...(cambios.estado ? { status: STATUS_TO_WIRE[cambios.estado] } : {}),
+    ...(cambios.casilla !== undefined ? { storageSlot: cambios.casilla } : {}),
+  };
+}
+
+export function orderStatusToWire(estado: OrderStatus): WireOrderStatus {
+  return STATUS_TO_WIRE[estado];
+}
+
+/** El mensaje del servidor viene en inglés: el front pone su propia frase según el estado. */
+export function publicOrderFromWire(body: WirePublicOrder): PublicOrderStatus {
+  return { estado: body.status ? STATUS_FROM_WIRE[body.status] : null };
+}

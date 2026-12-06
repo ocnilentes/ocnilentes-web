@@ -1,0 +1,221 @@
+/* Login partido (docs/diseño/, captura «Log-In»): formulario a la izquierda, marca a la derecha. */
+
+.login {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 1.5rem;
+  min-height: 100dvh;
+  padding: 1.5rem;
+  background: var(--surface);
+}
+
+/* ---------- Formulario ---------- */
+
+.login-form-side {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 1rem;
+}
+
+.login-logo {
+  align-self: flex-start;
+  font-size: 1.6rem;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.login-content {
+  width: min(25rem, 100%);
+  margin: auto;
+  padding-block: 2.5rem;
+}
+
+h1 {
+  margin: 0 0 0.4rem;
+  font-size: clamp(2rem, 1.5rem + 1.6vw, 2.75rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.lead {
+  margin: 0 0 2.25rem;
+  color: var(--muted);
+}
+
+form {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.4rem;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.field input {
+  min-height: 3.25rem;
+  padding-inline: 1.1rem;
+  border-radius: var(--radius-sm);
+}
+
+.field input[aria-invalid='true'] {
+  border-color: var(--notice);
+}
+
+.field-error {
+  color: var(--notice);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.password {
+  position: relative;
+  display: block;
+}
+
+.password input {
+  padding-right: 3.5rem;
+}
+
+.reveal {
+  position: absolute;
+  top: 50%;
+  right: 0.4rem;
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  min-height: 2.6rem;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  transform: translateY(-50%);
+}
+
+.reveal:hover,
+.reveal[aria-pressed='true'] {
+  color: var(--action);
+}
+
+.reveal svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.notice {
+  margin: 0;
+}
+
+.submit {
+  width: 100%;
+  min-height: 3.25rem;
+  margin-top: 0.5rem;
+  font-size: 1rem;
+}
+
+.demo-note {
+  margin: 1.75rem 0 0;
+  padding: 0.85rem 1rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  background: var(--field);
+  border-radius: var(--radius-sm);
+}
+
+.order-link {
+  margin: 1.25rem 0 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.order-link a {
+  font-weight: 700;
+}
+
+/* ---------- Panel de marca ---------- */
+
+.login-brand {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  overflow: hidden;
+  padding: 3.5rem 2rem 0;
+  background: linear-gradient(160deg, var(--brand-deep) 0%, var(--brand-navy) 100%);
+  border-radius: var(--radius-lg);
+}
+
+.shape {
+  position: absolute;
+  width: 22rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  opacity: 0.9;
+  -webkit-mask: radial-gradient(circle, transparent 38%, #000 39%);
+  mask: radial-gradient(circle, transparent 38%, #000 39%);
+}
+
+.shape-top {
+  top: -11rem;
+  left: -9rem;
+  background: var(--grad-blue);
+}
+
+.shape-bottom {
+  right: -10rem;
+  bottom: -10rem;
+  background: var(--grad-cyan);
+}
+
+.brand-copy {
+  position: relative;
+  align-self: center;
+  text-align: center;
+}
+
+.brand-copy p {
+  margin: 0;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.brand-line-1 {
+  color: #fff;
+  font-size: clamp(1.8rem, 1rem + 2vw, 2.6rem);
+}
+
+.brand-line-2 {
+  color: var(--brand-aqua);
+  font-size: clamp(2.2rem, 1.2rem + 2.6vw, 3.4rem);
+}
+
+.ocni {
+  position: relative;
+  width: min(15rem, 60%);
+  height: auto;
+  margin-bottom: -0.5rem;
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.35));
+}
+
+/* ---------- Pantallas angostas ---------- */
+
+@media (max-width: 960px) {
+  .login {
+    grid-template-columns: 1fr;
+    padding: 1rem;
+  }
+
+  .login-brand {
+    display: none;
+  }
+
+  .login-content {
+    padding-block: 2rem;
+  }
+}

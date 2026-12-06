@@ -550,84 +550,118 @@ docs/
 
 ## 11. Dashboard del personal (rama `Dashboard`)
 
-Esta sección no forma parte del MVP público. En `main`, `/panel` sigue en «Próximamente», sin login. El trabajo descrito aquí se hace en la rama `Dashboard`.
+Esta sección no forma parte del MVP público. El trabajo descrito aquí se hace en la rama `Dashboard`.
 
-No implementar en esta fase el backend, Spring Security, la persistencia de órdenes ni el envío de WhatsApp. El entregable de código, cuando se ejecute esta sección, son las pantallas Angular y un cliente HTTP que cumpla el contrato. La autorización real queda en Agendify.
+> Actualizada el 2026-12-01 para reflejar el código vigente del panel (decisión confirmada).
+> Donde esta sección y el código difieran, manda el código; corrige esta sección.
+> Rediseño visual en curso: `docs/PLAN-REDISENO-DASHBOARD.md`. Marca: `docs/marca/MARCA.md`.
+
+No implementar en esta fase el backend, Spring Security ni el envío de WhatsApp. El entregable de
+código son las pantallas Angular y un cliente HTTP que cumpla el contrato. La autorización real
+queda en Agendify. Sin servidor, el panel funciona en modo de ejemplo (cuentas y datos `demo-*`)
+y lo avisa en pantalla.
 
 ### 11.1 Decisiones cerradas
 
-- Tras el login, `ADMIN`, `DOCTOR` y `GESTOR_ORDENES` entran a `/panel`. Esa pantalla es un menú con las opciones del rol. Más adelante se pueden sumar módulos sin cambiar la entrada.
-- `ADMIN` ve Citas y Órdenes. `DOCTOR` ve solo Citas. `GESTOR_ORDENES` (nombre provisional) ve solo Órdenes.
-- Una doctora equivale a un consultorio. El usuario `DOCTOR` tiene `consultorio: A | B`. La API ignora cualquier otro filtro.
-- «Ver sus pacientes» es la lista de citas. No hay ficha clínica ni directorio de pacientes.
-- La doctora entra a Citas y ve primero el día de hoy (`America/Bogota`), ordenado por hora. Un control de la misma pantalla muestra desde hoy hasta cuatro días después. Sin calendario, sin citas pasadas y sin crear ni editar citas.
-- El gestor registra una orden solo cuando llega al local. El formulario de alta no pide estado. El servidor la guarda como `LISTA`.
-- Estados persistidos, solo dos: `LISTA` y `ENTREGADA`. No existe `EN_LABORATORIO` en el formulario ni en la base. Si la orden no está guardada, para el personal y para el paciente significa lo mismo: sigue en el laboratorio o no existe.
-- `UTILIDAD` la calcula el servidor (`precio - costo`). `FECHA DE LLEGADA` es la fecha de creación y no se edita. El número de orden lo genera el servidor y no es secuencial.
+- Roles: `ADMIN`, `DOCTOR`, `RECEPCION` y `GESTOR_ORDENES` (nombre provisional).
+- Tras el login, `/panel` redirige al primer módulo del rol. Más adelante se pueden sumar módulos.
+- Módulos: `ADMIN` ve Citas y Órdenes. `DOCTOR` y `RECEPCION` ven solo Citas. `GESTOR_ORDENES` ve solo Órdenes.
+- Una doctora equivale a un consultorio. El usuario `DOCTOR` tiene `consultorio: A | B` y no puede cambiarlo.
+- **Citas editables** para `ADMIN` y `RECEPCION`: grilla por horas igual a la hoja de Excel
+  (franjas del consultorio, almuerzo no agendable, domingo cerrado). Se crea, edita y borra por fila.
+  `DOCTOR` solo consulta.
+- Campos de la cita: hora, nombre, cédula, teléfono, observación, asistencia y origen (`BOT`, `SHEET`, `MANUAL`).
+- Asistencia: `CONFIRMO`, `LLEGO`, `ASISTIO`, `NO_ASISTIO`, `CANCELO`.
+- La vista de Citas muestra un día, con botón «Hoy» y selector de fecha. Sin calendario mensual.
+- **Órdenes**: hoja diaria. El gestor escribe filas borrador al llegar las órdenes al local
+  (el **número de orden se escribe**, viene del laboratorio). El borrador **no pide estado**.
+- «Finalizar» confirma con un modal y registra todas las filas del día como `LISTA` (llegada al local).
+  Ese registro es el gancho del aviso por WhatsApp, que no se envía en esta fase.
+- Estados persistidos, solo dos: `LISTA` y `ENTREGADA`. No existe `EN_LABORATORIO`. Si la orden no
+  está guardada, para el personal y para el paciente significa lo mismo: sigue en el laboratorio o no existe.
+- El paso a `ENTREGADA` se **confirma con un modal** y **no se revierte desde la interfaz**
+  (corta el recordatorio). Una corrección futura, solo `ADMIN`.
+- `UTILIDAD` la calcula el servidor (`precio - costo`); la hoja la muestra como vista previa.
+  `FECHA DE LLEGADA` es la fecha de registro y no se edita.
 - La consulta pública devuelve solo el estado, sin nombre, teléfono, precios ni cédula.
-- Crear la orden (queda `LISTA`) será el gancho futuro de un aviso por WhatsApp. Un recordatorio corre si no pasa a `ENTREGADA`. Ninguno de los dos se envía en esta fase.
-- Habrá datos de salud y de menores. Validar el tratamiento con un abogado, bajo la Ley 1581 de 2012, antes de publicar el dashboard. La página pública no muestra datos del paciente.
-- No inventar sedes, laboratorios, precios ni nombres de doctoras. El laboratorio es texto libre y queda marcado `TODO(pending)` mientras no exista catálogo.
+- Habrá datos de salud y de menores. Validar el tratamiento con un abogado, bajo la Ley 1581 de 2012,
+  antes de publicar el dashboard. La página pública no muestra datos del paciente.
+- No inventar sedes, laboratorios, precios ni nombres de doctoras. El laboratorio es texto libre y
+  queda marcado `TODO(pending)` mientras no exista catálogo.
 
 ### 11.2 Qué ya existe y qué agrega este contrato
 
-Agendify (`com.ocnilentes.mediagenda`) ya guarda citas en `appointments`: id, fecha, hora, consultorio `A` o `B`, nombre, cédula, teléfono, asistencia (`CONFIRMO`, `CANCELO`, `ASISTIO`, `NO_ASISTIO`) y estado `SCHEDULED` o `CANCELLED`. El bot asigna el consultorio. No hay usuario doctora, no hay JWT y no hay un `GET` de agenda para una pantalla.
+Agendify (`com.ocnilentes.mediagenda`) ya guarda citas en `appointments` (fecha, hora, consultorio
+`A`/`B`, nombre, cédula, teléfono, asistencia, estado `SCHEDULED`/`CANCELLED`). El bot asigna el
+consultorio.
 
-Este contrato agrega la lectura de citas para el panel, los usuarios y roles, y el módulo de órdenes. Las órdenes no se modelan como citas.
+Este contrato agrega: usuarios y roles con JWT, lectura **y edición** de citas desde el panel
+(con `observacion` y `LLEGO`), y el módulo de órdenes. Las órdenes no se modelan como citas.
 
 ### 11.3 Rutas Angular
 
-Todas de cliente, fuera del prerender de marcas. `/panel` y `/estado-orden` llevan `noindex`. `estado-orden` se declara antes de `:brand`.
+Todas de cliente. `/panel` y `/estado-orden` llevan `noindex`. `estado-orden` se declara antes de `:brand`.
 
 | Ruta | Quién entra | Qué ve |
 |---|---|---|
-| `/panel/login` | Público | Acceso del personal |
-| `/panel` | Los tres roles | Menú con las opciones de ese rol |
-| `/panel/citas` | `ADMIN`, `DOCTOR` | Hoy primero; control de hoy a hoy+4 |
-| `/panel/ordenes` | `ADMIN`, `GESTOR_ORDENES` | Alta al llegar, listado y paso a entregada |
+| `/panel/login` | Público (si hay sesión, va a `/panel`) | Acceso del personal |
+| `/panel` | Roles autenticados | Redirige al primer módulo del rol |
+| `/panel/citas` | `ADMIN`, `RECEPCION` (editan), `DOCTOR` (consulta) | Grilla del día por consultorio |
+| `/panel/ordenes` | `ADMIN`, `GESTOR_ORDENES` | Hoja del día, búsqueda, días anteriores, paso a entregada |
 | `/estado-orden` | Paciente, sin login | Estado, o la frase genérica |
 
-Un guard de Angular solo oculta pantallas. Quien entre a una ruta de otro rol vuelve al menú. Un solo `h1` por pantalla. Sin `cyan` como color de texto sobre fondo claro. Panel utilitario y sobrio, en español (Colombia).
+Un guard de Angular solo oculta pantallas. Quien entre a una ruta de otro rol vuelve a `/panel`.
+Un solo `h1` por pantalla. Sin `cyan` ni `aqua` como color de texto sobre fondo claro. Panel utilitario
+y sobrio, en español (Colombia).
 
 ### 11.4 Pantallas
 
-**Menú.** Título del panel y una opción por módulo permitido. Sin módulos ajenos al rol.
+**Citas.** Grilla del día con hora, nombre, cédula, teléfono, observación y asistencia, coloreada
+según la asistencia. `ADMIN` y `RECEPCION` eligen consultorio, editan y guardan por fila. `DOCTOR`
+ve solo su consultorio, sin edición. Error de red: mensaje y «Reintentar», sin datos inventados.
 
-**Citas.** Lista con hora, nombre, teléfono, cédula, consultorio y asistencia. `ADMIN` puede filtrar por consultorio o ver ambos. `DOCTOR` no cambia de consultorio. Si no hay citas: «No hay citas en este rango». Error de red: mensaje para reintentar, sin datos inventados.
+**Órdenes.** Hoja del día con filas borrador (orden, laboratorio, fecha de venta, paciente,
+teléfono, tipo de lente, costo, precio, casilla) y utilidad calculada en vivo. «Finalizar» abre la
+confirmación y luego el aviso de éxito. En el listado, el estado pasa de `LISTA` a `ENTREGADA` con
+confirmación y queda bloqueado. Búsqueda por paciente o número de orden. Días anteriores por fecha.
+Sin coincidencias: «Sigue en el laboratorio o no existe».
 
-**Órdenes.** Alta con laboratorio, fecha de venta, nombre del paciente, teléfono, tipo de lente, costo, precio y casilla. Solo lectura: fecha de llegada, utilidad, número de orden y estado `LISTA`. En el listado se puede pasar de `LISTA` a `ENTREGADA` y editar la casilla. Búsqueda por número de orden, nombre o teléfono. Sin coincidencias: «Sigue en el laboratorio o no existe».
-
-**Consulta pública.** Un campo para el número de orden. Si está `LISTA`: «Lista para recoger». Si está `ENTREGADA`: «Entregada». Si el número no existe: «Sigue en el laboratorio o no existe».
+**Consulta pública.** Un campo para el número de orden. `LISTA`: «Lista para recoger».
+`ENTREGADA`: «Entregada». Ausente: «Sigue en el laboratorio o no existe».
 
 ### 11.5 Contrato de API
 
-Precios y costos como enteros en pesos colombianos. Teléfono normalizado. Errores 401, 403 y validación en español.
+> **Vigente (2026-12-02):** Agendify implementó el contrato en inglés (`Agendify/docs/PANEL-API-CONTRACT.md`):
+> `username/password`, roles `RECEPTIONIST`/`ORDER_MANAGER`, `READY`/`DELIVERED`, `POST /panel/orders/arrivals`,
+> órdenes pedidas por rango de fechas (`from` obligatorio) y errores con `code`. El front traduce en
+> `src/app/panel/panel-wire.ts`, y los nombres en español de abajo siguen siendo los del front.
 
-**POST `/api/v1/auth/login`.** Público. Request: usuario y contraseña. Response: token y usuario `{ id, nombre, rol, consultorio? }`. `consultorio` es obligatorio si el rol es `DOCTOR`. Errores: 401 y 422.
+Precios y costos como enteros en pesos colombianos. Teléfono normalizado. Errores 401, 403 y
+validación (422) en español.
 
-**GET `/api/v1/auth/me`.** Cualquier rol autenticado. Response: el mismo usuario. Error: 401.
-
-**GET `/api/v1/panel/appointments?from&to&consultorio`.** `ADMIN` y `DOCTOR`. Solo citas `SCHEDULED`. Si faltan fechas, `from` y `to` son hoy. El servidor fuerza el consultorio del `DOCTOR` y rechaza un rango mayor a 5 días para ese rol. `ADMIN` puede omitir `consultorio`. Response: id, fecha, hora, consultorio, nombre, cédula, teléfono, asistencia. Sin resultados: lista vacía. `GESTOR_ORDENES` recibe 403.
-
-**POST `/api/v1/panel/orders`.** `ADMIN` y `GESTOR_ORDENES`. No recibe estado. El servidor guarda `LISTA`, la fecha de llegada de hoy, la utilidad y el número de orden. `DOCTOR` recibe 403.
-
-**GET `/api/v1/panel/orders?q&estado`.** Mismos roles. `q` busca por número, nombre o teléfono. `estado` solo acepta `LISTA` o `ENTREGADA`.
-
-**GET `/api/v1/panel/orders/{id}`.** Mismos roles. 404 si no existe.
-
-**PATCH `/api/v1/panel/orders/{id}`.** Mismos roles. Esta fase solo acepta `casilla` y el paso a `ENTREGADA`.
-
-**GET `/api/v1/public/orders/{numeroOrden}`.** Sin login. Response: `{ estado, mensaje }`. El número ausente usa la frase genérica y el mismo cuerpo, sin un 404 que entregue otro dato. Sin nombre, teléfono, cédula ni montos.
+- **POST `/api/v1/auth/login`** · público · `{ usuario, contrasena }` → `{ token, usuario: { id, nombre, rol, consultorio? } }`. `consultorio` obligatorio si el rol es `DOCTOR`. Errores 401 y 422.
+- **GET `/api/v1/auth/me`** · autenticado · el mismo usuario. 401.
+- **GET `/api/v1/panel/appointments?from&to&consultorio`** · `ADMIN`, `RECEPCION`, `DOCTOR` · solo `SCHEDULED`. El servidor fuerza el consultorio del `DOCTOR`. Response: id, fecha, hora, consultorio, nombre, cédula, teléfono, observación, asistencia, origen. `GESTOR_ORDENES` recibe 403.
+- **POST `/api/v1/panel/appointments`** · `ADMIN`, `RECEPCION` · crea en una franja libre (`fecha`, `hora`, `consultorio`, datos del paciente, asistencia). 409 si la franja está ocupada.
+- **PATCH `/api/v1/panel/appointments/{id}`** · `ADMIN`, `RECEPCION` · nombre, cédula, teléfono, observación, asistencia.
+- **DELETE `/api/v1/panel/appointments/{id}`** · `ADMIN`, `RECEPCION`.
+- **POST `/api/v1/panel/orders/llegada`** · `ADMIN`, `GESTOR_ORDENES` · `{ ordenes: [...] }` sin estado → todas quedan `LISTA` con llegada de hoy. Response `{ recibidas }`.
+- **POST `/api/v1/panel/orders`** · mismos roles · alta individual, sin estado.
+- **GET `/api/v1/panel/orders?q&estado`** · mismos roles · `q` busca por número, nombre o teléfono.
+- **PATCH `/api/v1/panel/orders/{id}`** · mismos roles · solo `casilla` y el paso `LISTA → ENTREGADA`. El servidor rechaza `ENTREGADA → LISTA` (422).
+- **GET `/api/v1/public/orders/{numeroOrden}`** · sin login · `{ estado, mensaje }`. El número ausente usa la frase genérica y el mismo cuerpo, sin un 404 que entregue otro dato.
 
 ### 11.6 Fuera de esta fase
 
-Spring Security y su implementación, persistencia de órdenes, plantillas de WhatsApp, calendario, citas pasadas, alta o edición de citas desde el panel, login de pacientes y el estado `EN_LABORATORIO`.
+Spring Security y su implementación, plantillas y envío de WhatsApp, calendario mensual,
+login de pacientes, reversión de `ENTREGADA` y el estado `EN_LABORATORIO`.
 
 ### 11.7 Aceptación
 
-- Cada rol, al iniciar sesión, llega a `/panel` y solo ve sus módulos.
-- La doctora ve las citas de hoy de su consultorio y puede pasar al rango de cinco días.
-- El alta de una orden no ofrece estado y el registro queda en `LISTA`.
+- Cada rol, al iniciar sesión, llega a su primer módulo y solo ve sus módulos.
+- `DOCTOR` ve las citas de su consultorio sin poder editarlas; `ADMIN` y `RECEPCION` las editan.
+- La hoja de órdenes no ofrece estado y «Finalizar» las deja en `LISTA`.
+- Pasar a `ENTREGADA` pide confirmación y no se puede deshacer desde la interfaz.
 - Una orden ausente, en el panel y en `/estado-orden`, muestra la misma idea: sigue en el laboratorio o no existe.
 - `/estado-orden` no muestra datos personales y no queda capturada por `:brand`.
 - `/panel` no entra al sitemap.
@@ -756,6 +790,8 @@ La campaña de Ocnilentes es "Hay mucho por descubrir. ¡Míralo bien!", con tex
 ## B.4 Sistema de diseño (tokens)
 
 ### Color
+
+> **Actualizado (2026-12-01)**: la paleta coincide con el rebranding, pero los valores exactos (extraídos del PDF de marca) están en `docs/marca/MARCA.md` y mandan sobre los estimados de esta tabla. Las reglas de uso y contraste siguen vigentes.
 
 | Token | Valor | Uso |
 |---|---|---|

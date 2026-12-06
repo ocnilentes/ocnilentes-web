@@ -1,0 +1,40 @@
+{
+  "usuarios": [
+    {
+      "usuario": "superadmin",
+      "contrasena": "superadmin",
+      "id": "demo-superadmin",
+      "nombre": "Super administración",
+      "rol": "SUPER_ADMIN"
+    },
+    {
+      "usuario": "admin",
+      "contrasena": "admin",
+      "id": "demo-admin",
+      "nombre": "Administración",
+      "rol": "ADMIN"
+    },
+    {
+      "usuario": "doctora",
+      "contrasena": "doctora",
+      "id": "demo-doctora",
+      "nombre": "Consultorio A",
+      "rol": "DOCTOR",
+      "consultorio": "A"
+    },
+    {
+      "usuario": "recepcion",
+      "contrasena": "recepcion",
+      "id": "demo-recepcion",
+      "nombre": "Recepción",
+      "rol": "RECEPCION"
+    },
+    {
+      "usuario": "gestor",
+      "contrasena": "gestor",
+      "id": "demo-gestor",
+      "nombre": "Gestión de órdenes",
+      "rol": "GESTOR_ORDENES"
+    }
+  ]
+}

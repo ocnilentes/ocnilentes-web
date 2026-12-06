@@ -1,0 +1,133 @@
+/* Usuarios: tabla del diseño «Visitas» (docs/diseño/) y formularios dentro del modal compartido. */
+
+.new-user {
+  gap: 0.4rem;
+}
+
+.new-user svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.status {
+  margin-bottom: 1rem;
+}
+
+.users-table {
+  min-width: 56rem;
+}
+
+.users-table td {
+  padding-block: 0.7rem;
+}
+
+.nombre {
+  font-weight: 700;
+}
+
+.self {
+  margin-left: 0.35rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.usuario {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Estado: texto + color, nunca solo color. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.8rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: var(--field);
+  border-radius: var(--radius-pill);
+}
+
+.pill::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+.pill.is-active {
+  color: var(--brand-deep);
+  background: #e6efff;
+}
+
+tr.is-inactive td:not(:last-child) {
+  color: var(--muted);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+button.small {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.85rem;
+  font-size: 0.85rem;
+}
+
+button.ghost.danger {
+  color: var(--danger);
+}
+
+button.ghost.danger:not(:disabled):hover {
+  border-color: var(--danger);
+}
+
+/* ---------- Formularios en el modal ---------- */
+
+.user-form {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 0.5rem;
+}
+
+.user-form label {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.user-form input[aria-invalid='true'],
+.user-form select[aria-invalid='true'] {
+  border-color: var(--notice);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.field-error {
+  color: var(--notice);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.user-form .readonly {
+  margin: 0;
+  color: var(--muted);
+}
+
+.readonly strong {
+  color: var(--text);
+}
+
+.warn {
+  margin-top: 0.85rem;
+}

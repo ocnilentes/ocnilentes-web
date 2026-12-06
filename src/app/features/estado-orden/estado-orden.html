@@ -1,0 +1,21 @@
+<main class="sheet">
+  <a routerLink="/" class="logo-link" aria-label="Ocnilentes, inicio"><app-brand-logo /></a>
+  <h1>Estado de tu orden</h1>
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    <label>
+      Número de orden
+      <input type="text" formControlName="numeroOrden" autocomplete="off" />
+    </label>
+    <button type="submit" [disabled]="loading()">Consultar</button>
+  </form>
+  @if (loading()) {
+    <p>Consultando…</p>
+  }
+  @if (message()) {
+    <p role="status">{{ message() }}</p>
+  }
+  @if (errorMessage()) {
+    <p class="notice" role="alert">{{ errorMessage() }}</p>
+  }
+  <p><a routerLink="/panel/login">Ingreso del personal</a></p>
+</main>

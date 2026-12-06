@@ -1,0 +1,165 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { bogotaToday } from '../../../panel/panel-access';
+import { PanelOrdenes } from './panel-ordenes';
+
+describe('PanelOrdenes · paso a entregada', () => {
+  let http: HttpTestingController;
+
+  // Forma en inglés que devuelve Agendify (docs/PANEL-API-CONTRACT.md).
+  const orden = (status: 'READY' | 'DELIVERED' = 'READY') => ({
+    id: 'o1',
+    orderNumber: 'OC-7',
+    laboratory: 'Lab',
+    saleDate: bogotaToday(),
+    arrivalDate: bogotaToday(),
+    patientName: 'Ana Pérez',
+    phone: '573001112233',
+    lensType: 'Monofocal',
+    cost: 1000,
+    price: 3000,
+    profit: 2000,
+    storageSlot: '4',
+    status,
+  });
+
+  function setup() {
+    TestBed.configureTestingModule({
+      imports: [PanelOrdenes],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(PanelOrdenes);
+    document.body.appendChild(fixture.nativeElement);
+    const list = http.expectOne((r) => r.url === '/api/v1/panel/orders' && r.method === 'GET');
+    expect(list.request.params.get('from')).toBe(bogotaToday());
+    expect(list.request.params.get('to')).toBe(bogotaToday());
+    expect(list.request.params.get('dateType')).toBe('ARRIVAL');
+    list.flush([orden()]);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const group = () => root.querySelector('[role="group"][aria-label="Estado de la orden OC-7"]') as HTMLElement;
+    const segment = (label: string) =>
+      Array.from(group().querySelectorAll('button')).find((b) => b.textContent?.trim() === label) as HTMLButtonElement;
+    const pressed = () => Array.from(group().querySelectorAll('button[aria-pressed="true"]')).map((b) => b.textContent?.trim());
+    const dialog = () => root.querySelector('[role="dialog"]') as HTMLElement | null;
+    const pick = (label: string) => {
+      segment(label).click();
+      fixture.detectChanges();
+    };
+    const press = (label: string) => {
+      const button = Array.from(dialog()!.querySelectorAll('button')).find((b) => b.textContent?.trim() === label);
+      button!.click();
+      fixture.detectChanges();
+    };
+    return { fixture, segment, pressed, dialog, pick, press };
+  }
+
+  afterEach(() => http.verify());
+
+  it('asks for confirmation and keeps LISTA when cancelled', () => {
+    const { segment, pressed, dialog, pick, press } = setup();
+    expect(pressed()).toEqual(['Lista']);
+    pick('Entregada');
+    expect(dialog()?.textContent).toContain('¿Marcar la orden OC-7 como entregada?');
+    expect(pressed()).toEqual(['Lista']);
+    press('Cancelar');
+    expect(dialog()).toBeNull();
+    expect(pressed()).toEqual(['Lista']);
+    expect(segment('Entregada').disabled).toBe(false);
+  });
+
+  it('sends the PATCH on confirm and locks the row as ENTREGADA', () => {
+    const { fixture, segment, pressed, dialog, pick, press } = setup();
+    pick('Entregada');
+    press('Sí, entregada');
+    const request = http.expectOne('/api/v1/panel/orders/o1');
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({ status: 'DELIVERED' });
+    request.flush(orden('DELIVERED'));
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(dialog()).toBeNull();
+    expect(pressed()).toEqual(['Entregada']);
+    expect(segment('Lista').disabled).toBe(true);
+    expect(segment('Entregada').disabled).toBe(true);
+  });
+
+  it('shows the error modal with retry when the server rejects it', () => {
+    const { dialog, pick, press } = setup();
+    pick('Entregada');
+    press('Sí, entregada');
+    http
+      .expectOne('/api/v1/panel/orders/o1')
+      .flush(
+        { code: 'INVALID_STATUS_TRANSITION', message: 'Cannot go back.' },
+        { status: 422, statusText: 'Unprocessable Entity' },
+      );
+    TestBed.tick();
+    expect(dialog()?.textContent).toContain('Lo sentimos');
+    expect(dialog()?.textContent).toContain('Una orden entregada no puede volver a «Lista».');
+    expect(dialog()?.textContent).not.toContain('Cannot go back');
+    press('Volver a intentar');
+    http.expectOne('/api/v1/panel/orders/o1').flush(orden('DELIVERED'));
+  });
+
+  it('asks the server for the chosen day when the date changes', () => {
+    const { fixture } = setup();
+    const root = fixture.nativeElement as HTMLElement;
+    const date = root.querySelector('input[type="date"]') as HTMLInputElement;
+    date.value = '2026-11-20';
+    date.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const request = http.expectOne((r) => r.url === '/api/v1/panel/orders');
+    expect(request.request.params.get('from')).toBe('2026-11-20');
+    request.flush([]);
+    fixture.detectChanges();
+    expect(root.textContent).toContain('No hay órdenes ese día.');
+  });
+
+  it('shows the generic phrase when the search finds nothing', () => {
+    const { fixture } = setup();
+    const root = fixture.nativeElement as HTMLElement;
+    const search = root.querySelector('input[type="search"]') as HTMLInputElement;
+    search.value = 'no-existe';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(root.querySelector('.empty-row')?.textContent).toContain('Sigue en el laboratorio o no existe');
+  });
+
+  describe('hoja del día', () => {
+    const draftRows = (root: HTMLElement) => root.querySelectorAll('tr.draft').length;
+
+    it('starts with two blank rows and adds one when the last row gets data', () => {
+      const { fixture } = setup();
+      const root = fixture.nativeElement as HTMLElement;
+      expect(draftRows(root)).toBe(2);
+      const orden = (index: number) => root.querySelectorAll<HTMLInputElement>('tr.draft input[aria-label="Orden"]')[index];
+      const write = (index: number, value: string) => {
+        orden(index).value = value;
+        orden(index).dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      write(0, 'OC-1');
+      expect(draftRows(root)).toBe(2);
+      write(1, 'OC-2');
+      expect(draftRows(root)).toBe(3);
+      write(1, 'OC-2B');
+      expect(draftRows(root)).toBe(3);
+    });
+
+    it('keeps "Agregar fila" next to "Finalizar" below the table and focuses the new row', async () => {
+      const { fixture } = setup();
+      const root = fixture.nativeElement as HTMLElement;
+      const actions = Array.from(root.querySelectorAll('.sheet-actions button')).map((b) => b.textContent?.trim());
+      expect(actions).toEqual(['Agregar fila', 'Finalizar']);
+      (root.querySelector('.add-row') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(draftRows(root)).toBe(3);
+      const inputs = root.querySelectorAll('tr.draft input[aria-label="Orden"]');
+      expect(document.activeElement).toBe(inputs[inputs.length - 1]);
+    });
+  });
+});

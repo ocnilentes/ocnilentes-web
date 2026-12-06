@@ -1,0 +1,154 @@
+<main class="panel-card">
+  <header class="view-head">
+    <div>
+      <h1>{{ heading() }}</h1>
+      <p class="lead">
+        @if (canEdit()) {
+          Edita la fila y guárdala. El almuerzo no se agenda.
+        } @else {
+          Solo consulta. Desde este consultorio no se editan las filas.
+        }
+      </p>
+    </div>
+
+    <div class="toolbar" role="group" aria-label="Filtros de la agenda">
+      <button type="button" class="today" [attr.aria-pressed]="isToday()" (click)="showToday()">Hoy</button>
+      <input type="date" aria-label="Fecha de la agenda" [value]="fecha()" (change)="chooseDate($event)" />
+      @if (usuario()?.rol !== 'DOCTOR') {
+        <label class="consultorio">
+          <span class="visually-hidden">Consultorio</span>
+          <select [formControl]="consultorio">
+            <option value="A">Consultorio A</option>
+            <option value="B">Consultorio B</option>
+          </select>
+        </label>
+      } @else {
+        <span class="chip">Consultorio {{ activeConsultorio() }}</span>
+      }
+    </div>
+  </header>
+
+  @if (example()) {
+    <p class="note">Sin conexión se muestra la grilla de prueba. Lo que guardes queda solo en este equipo.</p>
+  }
+
+  @if (loading()) {
+    <p class="state" role="status">Cargando citas…</p>
+  } @else if (errorMessage()) {
+    <div class="state state-error">
+      <img src="brand/ocni-sorprendido.webp" alt="" width="311" height="240" />
+      <p class="notice" role="alert">{{ errorMessage() }}</p>
+      <button type="button" (click)="retry()">Reintentar</button>
+    </div>
+  } @else {
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Agenda del día, desplazable">
+      @for (day of days(); track day.fecha) {
+        <section class="day" [attr.aria-label]="dayLabel(day)">
+          <h2 class="day-title">{{ dayLabel(day) }}</h2>
+          @if (day.closed) {
+            <div class="state">
+              <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
+              <p>Domingo, no hay agenda.</p>
+            </div>
+          } @else {
+            <table class="data-table agenda" [class.is-editable]="canEdit()">
+              <thead>
+                <tr>
+                  <th scope="col">Hora</th>
+                  <th scope="col">Nombre</th>
+                  <th scope="col">Cédula</th>
+                  <th scope="col">Teléfono</th>
+                  <th scope="col">Observación</th>
+                  <th scope="col">Asistencia</th>
+                  @if (canEdit()) {
+                    <th scope="col"><span class="visually-hidden">Guardar</span></th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (line of day.lines; track line.hora) {
+                  <tr [class]="lineClass(day.fecha, line)">
+                    <td class="hora">{{ line.hora }}</td>
+                    @if (line.lunch) {
+                      <td class="lunch-label" [attr.colspan]="canEdit() ? 6 : 5">Almuerzo</td>
+                    } @else if (canEdit()) {
+                      <td>
+                        <input
+                          [attr.aria-label]="'Nombre ' + line.hora"
+                          [value]="draft(day.fecha, line.hora).nombre"
+                          (input)="setField(day.fecha, line.hora, 'nombre', $event)"
+                        />
+                      </td>
+                      <td>
+                        <input
+                          inputmode="numeric"
+                          [attr.aria-label]="'Cédula ' + line.hora"
+                          [value]="draft(day.fecha, line.hora).cedula"
+                          (input)="setField(day.fecha, line.hora, 'cedula', $event)"
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="tel"
+                          [attr.aria-label]="'Teléfono ' + line.hora"
+                          [value]="draft(day.fecha, line.hora).telefono"
+                          (input)="setField(day.fecha, line.hora, 'telefono', $event)"
+                        />
+                      </td>
+                      <td>
+                        <input
+                          [attr.aria-label]="'Observación ' + line.hora"
+                          [value]="draft(day.fecha, line.hora).observacion"
+                          (input)="setField(day.fecha, line.hora, 'observacion', $event)"
+                        />
+                      </td>
+                      <td>
+                        <select
+                          [class]="'pill-select ' + pillClass(draft(day.fecha, line.hora).asistencia)"
+                          [attr.aria-label]="'Asistencia ' + line.hora"
+                          [ngModel]="draft(day.fecha, line.hora).asistencia"
+                          (ngModelChange)="setAsistencia(day.fecha, line.hora, $event)"
+                        >
+                          @for (option of asistenciaOptions(draft(day.fecha, line.hora).asistencia); track option.value) {
+                            <option [value]="option.value">{{ option.label }}</option>
+                          }
+                        </select>
+                      </td>
+                      <td class="row-action">
+                        <button
+                          type="button"
+                          class="ghost row-save"
+                          [disabled]="!dirty(day.fecha, line.hora, line.cita) || draft(day.fecha, line.hora).saving"
+                          (click)="save(day.fecha, line.hora, line.cita)"
+                        >
+                          {{ draft(day.fecha, line.hora).saving ? 'Guardando…' : 'Guardar' }}
+                        </button>
+                      </td>
+                    } @else {
+                      <td class="nombre">{{ line.cita?.nombre }}</td>
+                      <td>{{ line.cita?.cedula }}</td>
+                      <td>{{ line.cita?.telefono }}</td>
+                      <td class="observacion">{{ line.cita?.observacion }}</td>
+                      <td>
+                        @if (line.cita?.asistencia) {
+                          <span [class]="pillClass(line.cita?.asistencia)">{{ asistenciaLabel(line.cita?.asistencia) }}</span>
+                        }
+                      </td>
+                    }
+                  </tr>
+                  @if (!line.lunch && draft(day.fecha, line.hora).error) {
+                    <tr class="row-error">
+                      <td [attr.colspan]="canEdit() ? 7 : 6" role="alert">
+                        {{ draft(day.fecha, line.hora).error }}
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          }
+        </section>
+      }
+    </div>
+  }
+</main>
