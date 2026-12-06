@@ -5,6 +5,7 @@ import { environment } from '../../environments/environment';
 import {
   Appointment,
   AppointmentQuery,
+  ArrivalsResult,
   ChangeOwnPasswordRequest,
   CreateAppointmentRequest,
   CreateStaffUserRequest,
@@ -45,6 +46,12 @@ import {
   staffUserUpdateToWire,
   userFromWire,
 } from './panel-wire';
+
+const NOTICE_STATUS: Record<string, ArrivalsResult['avisos']['estado']> = {
+  SENDING: 'ENVIANDO',
+  SCHEDULED: 'PROGRAMADOS',
+  DISABLED: 'APAGADOS',
+};
 
 /** Cliente del panel. Habla el contrato en inglés de Agendify y entrega modelos en español. */
 @Injectable({ providedIn: 'root' })
@@ -159,10 +166,21 @@ export class PanelApi {
   }
 
   /** «Finalizar» de la hoja del día: todo o nada. */
-  arriveOrders(ordenes: CreateOrderRequest[]): Observable<{ recibidas: number }> {
+  arriveOrders(ordenes: CreateOrderRequest[]): Observable<ArrivalsResult> {
     return this.http
-      .post<{ received: number }>(`${this.base}/panel/orders/arrivals`, { orders: ordenes.map(newOrderToWire) })
-      .pipe(map((body) => ({ recibidas: body.received })));
+      .post<{ received: number; noticeStatus?: string; noticesAt?: string | null }>(
+        `${this.base}/panel/orders/arrivals`,
+        { orders: ordenes.map(newOrderToWire) },
+      )
+      .pipe(
+        map((body) => ({
+          recibidas: body.received,
+          avisos: {
+            estado: NOTICE_STATUS[body.noticeStatus ?? ''] ?? 'DESCONOCIDO',
+            en: body.noticesAt ?? null,
+          },
+        })),
+      );
   }
 
   updateOrder(id: string, payload: UpdateOrderRequest): Observable<LabOrder> {

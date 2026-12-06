@@ -97,6 +97,19 @@ export function formatIsoDate(iso: string): string {
   }).format(new Date(year, month - 1, day));
 }
 
+/** «2026-12-07T08:00:00» (hora de Bogotá) → «el lunes 7 de diciembre a las 8:00 a. m.». */
+export function formatNoticeTime(local: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(local);
+  if (!match) {
+    return local;
+  }
+  const [year, month, day, hour, minute] = match.slice(1).map(Number);
+  const date = new Date(year, month - 1, day, hour, minute);
+  const dayText = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
+  const hourText = new Intl.DateTimeFormat('es-CO', { hour: 'numeric', minute: '2-digit', hour12: true }).format(date);
+  return `el ${dayText.replace(',', '')} a las ${hourText}`;
+}
+
 export function formatCop(value: number): string {
   return new Intl.NumberFormat('es-CO', {
     style: 'currency',

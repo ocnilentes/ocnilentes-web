@@ -129,18 +129,18 @@
       (confirmed)="confirmFinish()"
       (cancelled)="keepEditing()"
     >
-      <p>Las filas que estás editando quedan en el local, listas para entregar, y se puede avisar al paciente. Cuando las recoja, marca Entregada para no volver a recordar.</p>
+      <p>Las órdenes quedan listas para entregar y cada paciente recibe un WhatsApp avisando que puede pasar por ellas. Si no las recoge, se le recuerda a los 3 y a los 7 días; cuando las recoja, márcalas como Entregada.</p>
       @if (modalError()) {
         <p class="notice" role="alert">{{ modalError() }}</p>
       }
     </app-modal>
   }
   @case ('done') {
-    <app-modal heading="Quedaron listas para entregar" confirmLabel="Listo" (confirmed)="closeDone()" (cancelled)="closeDone()">
+    <app-modal [heading]="savedLocally() ? 'No se pudieron guardar' : 'Quedaron listas para entregar'" confirmLabel="Listo" (confirmed)="closeDone()" (cancelled)="closeDone()">
       @if (savedLocally()) {
-        <p>Sin conexión, el aviso quedó solo en este equipo. Desde aquí no se manda el mensaje.</p>
+        <p>No hay conexión con el servidor: las órdenes solo se ven en este equipo y no se envió ningún WhatsApp. Regístralas de nuevo cuando vuelva la conexión.</p>
       } @else {
-        <p>El servidor ya puede enviar el aviso. Desde aquí no se manda el mensaje.</p>
+        <p>{{ noticesMessage() }}</p>
       }
     </app-modal>
   }

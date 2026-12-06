@@ -110,6 +110,21 @@ export interface OrderQuery {
   estado?: OrderStatus;
 }
 
+/**
+ * Cuándo salen los WhatsApp de las órdenes recién guardadas. ENVIANDO: ya. PROGRAMADOS: en `en`
+ * (hora de Bogotá, «2026-12-07T08:00:00»), porque es domingo, festivo o fuera de horario.
+ * APAGADOS: el servidor no envía avisos. DESCONOCIDO: el servidor no lo dijo.
+ */
+export interface OrderNotices {
+  estado: 'ENVIANDO' | 'PROGRAMADOS' | 'APAGADOS' | 'DESCONOCIDO';
+  en: string | null;
+}
+
+export interface ArrivalsResult {
+  recibidas: number;
+  avisos: OrderNotices;
+}
+
 export interface PublicOrderStatus {
   estado?: OrderStatus | null;
   mensaje?: string;

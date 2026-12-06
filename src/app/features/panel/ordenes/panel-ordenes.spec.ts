@@ -149,6 +149,40 @@ describe('PanelOrdenes · paso a entregada', () => {
       expect(draftRows(root)).toBe(3);
     });
 
+    it('tells the manager when the WhatsApp notices go out after finishing', () => {
+      const { fixture, dialog, press } = setup();
+      const root = fixture.nativeElement as HTMLElement;
+      const fill = (label: string, value: string) => {
+        const input = root.querySelector<HTMLInputElement>(`tr.draft input[aria-label="${label}"]`)!;
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      fill('Orden', 'OC-9');
+      fill('Laboratorio', 'Lab');
+      fill('Fecha de venta', bogotaToday());
+      fill('Paciente', 'Ana Pérez');
+      fill('Teléfono', '3001112233');
+      fill('Tipo de lente', 'Monofocal');
+      fill('Costo', '1000');
+      fill('Precio', '3000');
+      (Array.from(root.querySelectorAll('.sheet-actions button')).find(
+        (b) => b.textContent?.trim() === 'Finalizar',
+      ) as HTMLButtonElement).click();
+      fixture.detectChanges();
+      press('Finalizar');
+
+      http.expectOne('/api/v1/panel/orders/arrivals').flush({
+        received: 1,
+        noticeStatus: 'SCHEDULED',
+        noticesAt: '2026-12-07T08:00:00',
+      });
+      http.expectOne((r) => r.url === '/api/v1/panel/orders' && r.method === 'GET').flush([]);
+      fixture.detectChanges();
+
+      expect(dialog()?.textContent).toContain('recibirán el WhatsApp el lunes 7 de diciembre a las 8:00 a. m.');
+    });
+
     it('keeps "Agregar fila" next to "Finalizar" below the table and focuses the new row', async () => {
       const { fixture } = setup();
       const root = fixture.nativeElement as HTMLElement;
