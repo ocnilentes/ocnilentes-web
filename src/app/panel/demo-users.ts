@@ -27,9 +27,6 @@ export function findDemoUser(usuario: string, contrasena: string): PanelUser | n
   };
 }
 
-export function demoUsernames(): string[] {
-  return accounts.map((account) => account.usuario);
-}
 
 /** Lista de ejemplo del módulo «Usuarios» cuando el servidor no responde (sin contraseñas). */
 export function demoStaffUsers(): StaffUser[] {

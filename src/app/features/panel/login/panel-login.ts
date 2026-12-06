@@ -3,7 +3,6 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../../panel/auth.service';
-import { demoUsernames } from '../../../panel/demo-users';
 import { apiErrorMessage } from '../../../panel/auth.interceptor';
 import { NoIndex } from '../../../panel/no-index';
 import { BrandLogo } from '../../../shared/brand-logo';
@@ -19,7 +18,6 @@ export class PanelLogin {
   private readonly router = inject(Router);
   private readonly formBuilder = inject(FormBuilder);
 
-  protected readonly demoAccounts = demoUsernames();
   protected readonly submitting = signal(false);
   protected readonly errorMessage = signal('');
   protected readonly showPassword = signal(false);
