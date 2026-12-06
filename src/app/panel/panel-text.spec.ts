@@ -1,4 +1,20 @@
-import { ASISTENCIA_OPTIONS, ORDER_ABSENT_MESSAGE, asistenciaLabel, attendanceTone, initialsOf, publicStatusMessage } from './panel-text';
+import {
+  ASISTENCIA_OPTIONS,
+  ORDER_ABSENT_MESSAGE,
+  asistenciaLabel,
+  attendanceTone,
+  formatNoticeTime,
+  initialsOf,
+  publicStatusMessage,
+} from './panel-text';
+
+describe('order notice time', () => {
+  it('reads the Bogotá local time without shifting it', () => {
+    expect(formatNoticeTime('2026-12-07T08:00:00')).toBe('el lunes 7 de diciembre a las 8:00 a. m.');
+    expect(formatNoticeTime('2026-12-09T08:00')).toBe('el miércoles 9 de diciembre a las 8:00 a. m.');
+    expect(formatNoticeTime('mañana')).toBe('mañana');
+  });
+});
 
 describe('public order status', () => {
   it('shows only the status phrase', () => {

@@ -136,7 +136,11 @@ describe('PanelApi · contrato de Agendify', () => {
       numeroOrden: 'OC-1', laboratorio: 'Lab', fechaVenta: '2026-11-30', nombrePaciente: 'Ana',
       telefono: '3001112233', tipoLente: 'Monofocal', costo: 80000, precio: 150000, casilla: '4',
     };
-    api.arriveOrders([orden]).subscribe((r) => (recibidas = r.recibidas));
+    let avisos: unknown;
+    api.arriveOrders([orden]).subscribe((r) => {
+      recibidas = r.recibidas;
+      avisos = r.avisos;
+    });
     const arrivals = http.expectOne('/api/v1/panel/orders/arrivals');
     expect(arrivals.request.body).toEqual({
       orders: [{
@@ -144,8 +148,14 @@ describe('PanelApi · contrato de Agendify', () => {
         lensType: 'Monofocal', cost: 80000, price: 150000, storageSlot: '4',
       }],
     });
-    arrivals.flush({ received: 1 });
+    arrivals.flush({ received: 1, noticeStatus: 'SCHEDULED', noticesAt: '2026-12-07T08:00:00' });
     expect(recibidas).toBe(1);
+    expect(avisos).toEqual({ estado: 'PROGRAMADOS', en: '2026-12-07T08:00:00' });
+
+    // Un servidor que todavía no informa los avisos.
+    api.arriveOrders([orden]).subscribe((r) => (avisos = r.avisos));
+    http.expectOne('/api/v1/panel/orders/arrivals').flush({ received: 1 });
+    expect(avisos).toEqual({ estado: 'DESCONOCIDO', en: null });
 
     api.updateOrder('o1', { estado: 'ENTREGADA' }).subscribe();
     const patch = http.expectOne('/api/v1/panel/orders/o1');

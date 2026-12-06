@@ -1,5 +1,5 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
-import { LabOrder, OrderStatus } from '../../../panel/panel.models';
+import { LabOrder, OrderNotices, OrderStatus } from '../../../panel/panel.models';
 import { PanelApi } from '../../../panel/panel-api.service';
 import { demoOrders } from '../../../panel/demo-orders';
 import {
@@ -12,7 +12,13 @@ import {
   type OrderFormValue,
 } from '../../../panel/panel-access';
 import { apiErrorMessage, serverUnavailable } from '../../../panel/auth.interceptor';
-import { ORDER_ABSENT_MESSAGE, formatCop, formatIsoDate, orderStatusLabel } from '../../../panel/panel-text';
+import {
+  ORDER_ABSENT_MESSAGE,
+  formatCop,
+  formatIsoDate,
+  formatNoticeTime,
+  orderStatusLabel,
+} from '../../../panel/panel-text';
 import { CreateOrderRequest } from '../../../panel/panel.models';
 import { Modal } from '../../../shared/modal';
 import { SegmentedOption, SegmentedToggle } from '../../../shared/segmented-toggle';
@@ -50,6 +56,9 @@ export class PanelOrdenes {
   protected readonly modal = signal<'closed' | 'confirm' | 'done' | 'deliver' | 'deliver-error'>('closed');
   protected readonly deliverTarget = signal<LabOrder | null>(null);
   protected readonly savedLocally = signal(false);
+  protected readonly notices = signal<OrderNotices>({ estado: 'DESCONOCIDO', en: null });
+  /** Lo que el gestor lee al finalizar: si los WhatsApp salen ya o cuándo saldrán. */
+  protected readonly noticesMessage = computed(() => noticesMessage(this.notices()));
   protected readonly fecha = signal(this.today);
   protected readonly query = signal('');
   protected readonly saved = signal<LabOrder[]>([]);
@@ -210,8 +219,9 @@ export class PanelOrdenes {
     this.sending.set(true);
     this.modalError.set('');
     this.api.arriveOrders(this.pending.map((item) => item.payload)).subscribe({
-      next: () => {
+      next: (result) => {
         this.sending.set(false);
+        this.notices.set(result.avisos);
         this.drafts.set(initialDrafts());
         this.modal.set('done');
         this.load();
@@ -291,6 +301,21 @@ export class PanelOrdenes {
         this.loading.set(false);
       },
     });
+  }
+}
+
+function noticesMessage(notices: OrderNotices): string {
+  switch (notices.estado) {
+    case 'ENVIANDO':
+      return 'Los pacientes ya están recibiendo el aviso por WhatsApp.';
+    case 'PROGRAMADOS':
+      return notices.en
+        ? `Los avisos no se envían los domingos, los festivos ni después de las 5:00 p. m. Los pacientes recibirán el WhatsApp ${formatNoticeTime(notices.en)}.`
+        : 'Los pacientes recibirán el WhatsApp en el siguiente horario de envío.';
+    case 'APAGADOS':
+      return 'Los avisos por WhatsApp están apagados: los pacientes no recibirán mensaje.';
+    default:
+      return 'Los pacientes reciben el aviso por WhatsApp de lunes a sábado entre las 8:00 a. m. y las 5:00 p. m., sin contar festivos.';
   }
 }
 
