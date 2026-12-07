@@ -52,9 +52,7 @@
               <th scope="col">Paciente</th>
               <th scope="col">Teléfono</th>
               <th scope="col">Tipo de lente</th>
-              <th scope="col" class="money">Costo</th>
               <th scope="col" class="money">Precio</th>
-              <th scope="col" class="money">Utilidad</th>
               <th scope="col">Casilla</th>
               <th scope="col">Estado</th>
             </tr>
@@ -68,9 +66,7 @@
                 <td class="paciente">{{ orden.nombrePaciente }}</td>
                 <td>{{ orden.telefono }}</td>
                 <td>{{ orden.tipoLente }}</td>
-                <td class="money">{{ formatCop(orden.costo) }}</td>
                 <td class="money">{{ formatCop(orden.precio) }}</td>
-                <td class="money utilidad">{{ formatCop(orden.utilidad) }}</td>
                 <td>{{ orden.casilla }}</td>
                 <td>
                   <app-segmented-toggle
@@ -84,7 +80,7 @@
               </tr>
             }
             @if (query() && visibleOrders().length === 0) {
-              <tr><td colspan="11" class="empty-row">{{ ORDER_ABSENT_MESSAGE }}</td></tr>
+              <tr><td colspan="9" class="empty-row">{{ ORDER_ABSENT_MESSAGE }}</td></tr>
             }
             @if (isToday()) {
               @for (row of drafts(); track row.key) {
@@ -95,9 +91,7 @@
                   <td><input aria-label="Paciente" type="text" [value]="row.nombrePaciente" (input)="updateDraft(row.key, 'nombrePaciente', inputValue($event))" /></td>
                   <td><input aria-label="Teléfono" type="tel" [value]="row.telefono" (input)="updateDraft(row.key, 'telefono', inputValue($event))" /></td>
                   <td><input aria-label="Tipo de lente" type="text" [value]="row.tipoLente" (input)="updateDraft(row.key, 'tipoLente', inputValue($event))" /></td>
-                  <td class="money"><input aria-label="Costo" type="text" inputmode="numeric" [value]="row.costo" (input)="updateMoney(row.key, 'costo', $event)" /></td>
                   <td class="money"><input aria-label="Precio" type="text" inputmode="numeric" [value]="row.precio" (input)="updateMoney(row.key, 'precio', $event)" /></td>
-                  <td class="money utilidad">{{ utilityText(row.costo, row.precio) }}</td>
                   <td><input aria-label="Casilla" type="text" class="casilla" [value]="row.casilla" (input)="updateDraft(row.key, 'casilla', inputValue($event))" /></td>
                   <td class="draft-status">Al finalizar: lista</td>
                 </tr>
