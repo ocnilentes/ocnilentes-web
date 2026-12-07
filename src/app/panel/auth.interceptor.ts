@@ -54,7 +54,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   INVALID_LABORATORY: 'Falta el laboratorio o es demasiado largo.',
   INVALID_LENS_TYPE: 'Falta el tipo de lente o es demasiado largo.',
   INVALID_SALE_DATE: 'Falta la fecha de venta o es una fecha futura.',
-  INVALID_AMOUNT: 'El costo y el precio deben ser valores enteros en pesos.',
+  INVALID_AMOUNT: 'El precio debe ser un valor entero en pesos.',
   INVALID_STORAGE_SLOT: 'La casilla admite máximo 20 caracteres.',
   FIELD_NOT_EDITABLE: 'Ese dato de la orden no se puede cambiar.',
   INVALID_STATUS: 'El estado elegido no es válido.',

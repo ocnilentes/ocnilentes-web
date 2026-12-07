@@ -101,7 +101,6 @@ export interface OrderFormValue {
   nombrePaciente: string;
   telefono: string;
   tipoLente: string;
-  costo: string;
   precio: string;
   casilla: string;
 }
@@ -124,10 +123,9 @@ export function createOrderPayload(
     return { error: 'Completa los campos de la orden.' };
   }
 
-  const costo = parseCop(value.costo);
   const precio = parseCop(value.precio);
-  if (costo === null || precio === null) {
-    return { error: 'El costo y el precio deben ser enteros en pesos.' };
+  if (precio === null) {
+    return { error: 'El precio debe ser un entero en pesos.' };
   }
 
   return {
@@ -138,7 +136,8 @@ export function createOrderPayload(
       nombrePaciente,
       telefono,
       tipoLente,
-      costo,
+      // El panel ya no registra el costo; Agendify todavía lo exige.
+      costo: 0,
       precio,
       casilla,
     },
@@ -184,15 +183,6 @@ export function formatMiles(raw: string): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-export function draftUtility(costo: string, precio: string): number | null {
-  const cost = parseCop(costo);
-  const price = parseCop(precio);
-  if (cost === null || price === null) {
-    return null;
-  }
-  return price - cost;
-}
-
 export function blankDraft(value: OrderFormValue): boolean {
   return [
     value.numeroOrden,
@@ -201,7 +191,6 @@ export function blankDraft(value: OrderFormValue): boolean {
     value.nombrePaciente,
     value.telefono,
     value.tipoLente,
-    value.costo,
     value.precio,
     value.casilla,
   ].every((field) => field.trim() === '');

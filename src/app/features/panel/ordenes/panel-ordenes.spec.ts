@@ -164,7 +164,6 @@ describe('PanelOrdenes · paso a entregada', () => {
       fill('Paciente', 'Ana Pérez');
       fill('Teléfono', '3001112233');
       fill('Tipo de lente', 'Monofocal');
-      fill('Costo', '1000');
       fill('Precio', '3000');
       (Array.from(root.querySelectorAll('.sheet-actions button')).find(
         (b) => b.textContent?.trim() === 'Finalizar',
