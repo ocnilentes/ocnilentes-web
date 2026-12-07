@@ -54,7 +54,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   INVALID_LABORATORY: 'Falta el laboratorio o es demasiado largo.',
   INVALID_LENS_TYPE: 'Falta el tipo de lente o es demasiado largo.',
   INVALID_SALE_DATE: 'Falta la fecha de venta o es una fecha futura.',
-  INVALID_AMOUNT: 'El precio es obligatorio y, como el costo si lo escribes, debe ser un valor entero en pesos.',
+  INVALID_AMOUNT: 'El precio debe ser un valor entero en pesos.',
   INVALID_STORAGE_SLOT: 'Revisa la casilla: es obligatoria para el vendedor y admite máximo 20 caracteres.',
   SLOT_REQUIRED: 'Elige el vendedor (su casilla) antes de marcar la orden como entregada.',
   UNKNOWN_SLOT: 'Esa casilla no es de ningún vendedor activo. Elige el vendedor que hizo la venta.',

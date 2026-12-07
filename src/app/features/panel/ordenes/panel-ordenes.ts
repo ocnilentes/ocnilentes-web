@@ -6,7 +6,6 @@ import {
   blankDraft,
   bogotaToday,
   createOrderPayload,
-  draftUtility,
   formatMiles,
   ordersForDay,
   type OrderFormValue,
@@ -41,7 +40,6 @@ export class PanelOrdenes {
   protected readonly formatCop = formatCop;
   protected readonly formatIsoDate = formatIsoDate;
   protected readonly orderStatusLabel = orderStatusLabel;
-  protected readonly draftUtility = draftUtility;
   protected readonly today = bogotaToday();
   protected readonly ORDER_ABSENT_MESSAGE = ORDER_ABSENT_MESSAGE;
   protected readonly estadoOptions: SegmentedOption<OrderStatus>[] = [
@@ -116,7 +114,7 @@ export class PanelOrdenes {
     this.drafts.update((rows) => withTrailingBlank(rows.map((row) => (row.key === key ? { ...row, [field]: value } : row))));
   }
 
-  protected updateMoney(key: string, field: 'costo' | 'precio', event: Event): void {
+  protected updateMoney(key: string, field: 'precio', event: Event): void {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) {
       return;
@@ -128,16 +126,6 @@ export class PanelOrdenes {
     this.updateDraft(key, field, formatted);
     const nextCaret = caretAfterDigits(formatted, digitsBefore);
     input.setSelectionRange(nextCaret, nextCaret);
-  }
-
-  /** Costo o utilidad de una orden guardada: «—» si se registró sin costo. */
-  protected moneyOrDash(value: number | null): string {
-    return value === null ? '—' : formatCop(value);
-  }
-
-  protected utilityText(costo: string, precio: string): string {
-    const value = draftUtility(costo, precio);
-    return value === null ? '—' : formatCop(value);
   }
 
   protected inputValue(event: Event): string {
@@ -282,7 +270,7 @@ export class PanelOrdenes {
       tipoLente: payload.tipoLente,
       costo: payload.costo,
       precio: payload.precio,
-      utilidad: payload.costo === null ? null : payload.precio - payload.costo,
+      utilidad: null,
       casilla: payload.casilla,
       estado,
     }));
@@ -397,7 +385,6 @@ function emptyDraft(): DraftRow {
     nombrePaciente: '',
     telefono: '',
     tipoLente: '',
-    costo: '',
     precio: '',
     casilla: '',
   };

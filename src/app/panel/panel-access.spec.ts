@@ -102,7 +102,6 @@ describe('panel access', () => {
       nombrePaciente: 'Ana Pérez',
       telefono: ' 3001112233 ',
       tipoLente: 'Monofocal',
-      costo: '80000',
       precio: '150000',
       casilla: '12',
     });
@@ -115,24 +114,20 @@ describe('panel access', () => {
         nombrePaciente: 'Ana Pérez',
         telefono: '3001112233',
         tipoLente: 'Monofocal',
-        costo: 80000,
+        costo: null,
         precio: 150000,
         casilla: '12',
       },
     });
     expect(result).not.toHaveProperty('payload.estado');
-    expect(createOrderPayload({ ...blankOrder(), costo: '12.5', precio: '10' })).toEqual({
-      error: 'El costo debe ser un valor entero en pesos, o déjalo vacío.',
+    expect(createOrderPayload({ ...blankOrder(), precio: '12.5' })).toEqual({
+      error: 'El precio debe ser un entero en pesos.',
     });
-    expect(createOrderPayload({ ...blankOrder(), costo: '80.000', precio: '150.000' })).toMatchObject({
-      payload: { costo: 80000, precio: 150000 },
-    });
-    // El costo es opcional: vacío viaja como null; el precio sigue siendo obligatorio.
-    expect(createOrderPayload({ ...blankOrder(), costo: '  ', precio: '150.000' })).toMatchObject({
+    expect(createOrderPayload({ ...blankOrder(), precio: '150.000' })).toMatchObject({
       payload: { costo: null, precio: 150000 },
     });
-    expect(createOrderPayload({ ...blankOrder(), costo: '', precio: '' })).toEqual({
-      error: 'Escribe el precio de venta en pesos, sin decimales.',
+    expect(createOrderPayload({ ...blankOrder(), precio: '' })).toEqual({
+      error: 'El precio debe ser un entero en pesos.',
     });
     expect(formatMiles('150000')).toBe('150.000');
     expect(formatMiles('999')).toBe('999');
@@ -148,7 +143,6 @@ function blankOrder(): OrderFormValue {
     nombrePaciente: 'Ana',
     telefono: '300',
     tipoLente: 'Monofocal',
-    costo: '1',
     precio: '2',
     casilla: '',
   };
