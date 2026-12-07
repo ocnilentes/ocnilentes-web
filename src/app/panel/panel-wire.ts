@@ -91,9 +91,10 @@ export interface WireOrder {
   patientName: string;
   phone: string;
   lensType: string;
-  cost: number;
+  /** Ausentes si la orden se registró sin costo. */
+  cost?: number | null;
   price: number;
-  profit: number;
+  profit?: number | null;
   storageSlot?: string | null;
   status: WireOrderStatus;
   deliveredAt?: string;
@@ -106,7 +107,7 @@ export interface WireNewOrder {
   patientName: string;
   phone: string;
   lensType: string;
-  cost: number;
+  cost?: number;
   price: number;
   storageSlot: string;
 }
@@ -258,9 +259,9 @@ export function orderFromWire(orden: WireOrder): LabOrder {
     nombrePaciente: orden.patientName,
     telefono: displayPhone(orden.phone),
     tipoLente: orden.lensType,
-    costo: orden.cost,
+    costo: orden.cost ?? null,
     precio: orden.price,
-    utilidad: orden.profit,
+    utilidad: orden.profit ?? null,
     casilla: orden.storageSlot ?? '',
     estado: STATUS_FROM_WIRE[orden.status],
     entregadaEn: orden.deliveredAt ?? null,
@@ -275,7 +276,7 @@ export function newOrderToWire(orden: CreateOrderRequest): WireNewOrder {
     patientName: orden.nombrePaciente,
     phone: orden.telefono,
     lensType: orden.tipoLente,
-    cost: orden.costo,
+    ...(orden.costo !== null ? { cost: orden.costo } : {}),
     price: orden.precio,
     storageSlot: orden.casilla,
   };

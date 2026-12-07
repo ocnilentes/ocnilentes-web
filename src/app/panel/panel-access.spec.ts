@@ -122,10 +122,17 @@ describe('panel access', () => {
     });
     expect(result).not.toHaveProperty('payload.estado');
     expect(createOrderPayload({ ...blankOrder(), costo: '12.5', precio: '10' })).toEqual({
-      error: 'El costo y el precio deben ser enteros en pesos.',
+      error: 'El costo debe ser un valor entero en pesos, o déjalo vacío.',
     });
     expect(createOrderPayload({ ...blankOrder(), costo: '80.000', precio: '150.000' })).toMatchObject({
       payload: { costo: 80000, precio: 150000 },
+    });
+    // El costo es opcional: vacío viaja como null; el precio sigue siendo obligatorio.
+    expect(createOrderPayload({ ...blankOrder(), costo: '  ', precio: '150.000' })).toMatchObject({
+      payload: { costo: null, precio: 150000 },
+    });
+    expect(createOrderPayload({ ...blankOrder(), costo: '', precio: '' })).toEqual({
+      error: 'Escribe el precio de venta en pesos, sin decimales.',
     });
     expect(formatMiles('150000')).toBe('150.000');
     expect(formatMiles('999')).toBe('999');

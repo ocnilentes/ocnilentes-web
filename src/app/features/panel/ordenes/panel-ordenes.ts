@@ -130,6 +130,11 @@ export class PanelOrdenes {
     input.setSelectionRange(nextCaret, nextCaret);
   }
 
+  /** Costo o utilidad de una orden guardada: «—» si se registró sin costo. */
+  protected moneyOrDash(value: number | null): string {
+    return value === null ? '—' : formatCop(value);
+  }
+
   protected utilityText(costo: string, precio: string): string {
     const value = draftUtility(costo, precio);
     return value === null ? '—' : formatCop(value);
@@ -277,7 +282,7 @@ export class PanelOrdenes {
       tipoLente: payload.tipoLente,
       costo: payload.costo,
       precio: payload.precio,
-      utilidad: payload.precio - payload.costo,
+      utilidad: payload.costo === null ? null : payload.precio - payload.costo,
       casilla: payload.casilla,
       estado,
     }));

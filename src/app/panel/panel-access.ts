@@ -150,10 +150,14 @@ export function createOrderPayload(
     return { error: 'Completa los campos de la orden.' };
   }
 
-  const costo = parseCop(value.costo);
   const precio = parseCop(value.precio);
-  if (costo === null || precio === null) {
-    return { error: 'El costo y el precio deben ser enteros en pesos.' };
+  if (precio === null) {
+    return { error: 'Escribe el precio de venta en pesos, sin decimales.' };
+  }
+  // El costo es opcional: si se escribe, debe ser un valor válido.
+  const costo = value.costo.trim() ? parseCop(value.costo) : null;
+  if (value.costo.trim() && costo === null) {
+    return { error: 'El costo debe ser un valor entero en pesos, o déjalo vacío.' };
   }
 
   return {

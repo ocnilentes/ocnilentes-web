@@ -78,9 +78,11 @@ export interface LabOrder {
   nombrePaciente: string;
   telefono: string;
   tipoLente: string;
-  costo: number;
+  /** null: se registró sin costo. */
+  costo: number | null;
   precio: number;
-  utilidad: number;
+  /** null mientras no se conozca el costo. */
+  utilidad: number | null;
   casilla: string;
   estado: OrderStatus;
   /** Momento de la entrega (ISO, UTC). Solo en órdenes entregadas. */
@@ -94,7 +96,8 @@ export interface CreateOrderRequest {
   nombrePaciente: string;
   telefono: string;
   tipoLente: string;
-  costo: number;
+  /** Opcional: null si no se escribió. */
+  costo: number | null;
   precio: number;
   casilla: string;
 }
