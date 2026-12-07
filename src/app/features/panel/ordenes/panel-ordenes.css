@@ -97,3 +97,21 @@ tr.draft td {
 .finish {
   min-width: 10rem;
 }
+
+/* Elegir el vendedor al entregar. */
+.deliver-seller {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.85rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.deliver-seller .hint {
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.deliver-seller select[aria-invalid='true'] {
+  border-color: var(--notice);
+}

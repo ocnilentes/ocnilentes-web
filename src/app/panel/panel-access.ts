@@ -27,6 +27,30 @@ export function addIsoDays(iso: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/**
+ * Sábado con el que empieza la semana de pago que contiene `iso` (sábado a viernes): a los vendedores
+ * se les paga el sábado lo entregado hasta el viernes anterior.
+ */
+export function payWeekStart(iso: string): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  // getUTCDay: domingo 0 … sábado 6. Días desde el último sábado (el mismo día si es sábado).
+  return addIsoDays(iso, -((weekday + 1) % 7));
+}
+
+/**
+ * Porcentaje de comisión escrito por el usuario («3», «2,5», «2.5»). null si no es un número mayor que 0
+ * y máximo 100, con hasta dos decimales (la regla del servidor).
+ */
+export function parseRate(raw: string): number | null {
+  const text = raw.trim().replace(',', '.');
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(text)) {
+    return null;
+  }
+  const value = Number(text);
+  return value > 0 && value <= 100 ? value : null;
+}
+
 export function appointmentRange(mode: 'hoy' | 'cinco', now = new Date()): { from: string; to: string } {
   const from = bogotaToday(now);
   return { from, to: mode === 'hoy' ? from : addIsoDays(from, 4) };
@@ -36,13 +60,15 @@ const CITAS: PanelModule = { path: 'citas', label: 'Citas' };
 const BLOQUEOS: PanelModule = { path: 'bloqueos', label: 'Bloqueos' };
 const ORDENES: PanelModule = { path: 'ordenes', label: 'Órdenes' };
 const USUARIOS: PanelModule = { path: 'usuarios', label: 'Usuarios' };
+const VENDEDORES: PanelModule = { path: 'vendedores', label: 'Vendedores' };
+const COMISIONES: PanelModule = { path: 'comisiones', label: 'Comisiones' };
 
 /** SUPER_ADMIN ve lo mismo que ADMIN. Un rol desconocido (`SIN_ACCESO`) no ve nada. */
 export function modulesFor(rol: PanelRole): PanelModule[] {
   switch (rol) {
     case 'SUPER_ADMIN':
     case 'ADMIN':
-      return [CITAS, BLOQUEOS, ORDENES, USUARIOS];
+      return [CITAS, BLOQUEOS, ORDENES, USUARIOS, VENDEDORES, COMISIONES];
     case 'DOCTOR':
     case 'RECEPCION':
       return [CITAS, BLOQUEOS];

@@ -46,6 +46,18 @@ export const routes: Routes = [
         canActivate: [roleGuard],
         loadComponent: () => import('./features/panel/usuarios/panel-usuarios').then((module) => module.PanelUsuarios),
       },
+      {
+        path: 'vendedores',
+        canActivate: [roleGuard],
+        loadComponent: () =>
+          import('./features/panel/vendedores/panel-vendedores').then((module) => module.PanelVendedores),
+      },
+      {
+        path: 'comisiones',
+        canActivate: [roleGuard],
+        loadComponent: () =>
+          import('./features/panel/comisiones/panel-comisiones').then((module) => module.PanelComisiones),
+      },
     ],
   },
 ];

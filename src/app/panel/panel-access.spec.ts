@@ -18,8 +18,8 @@ import { DEMO_PAST_ORDERS } from './demo-orders';
 
 describe('panel access', () => {
   it('lands every role on its own modules', () => {
-    expect(modulesFor('SUPER_ADMIN').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'ordenes', 'usuarios']);
-    expect(modulesFor('ADMIN').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'ordenes', 'usuarios']);
+    expect(modulesFor('SUPER_ADMIN').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'ordenes', 'usuarios', 'vendedores', 'comisiones']);
+    expect(modulesFor('ADMIN').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'ordenes', 'usuarios', 'vendedores', 'comisiones']);
     expect(modulesFor('RECEPCION').map((module) => module.path)).toEqual(['citas', 'bloqueos']);
     expect(canOpen('DOCTOR', 'bloqueos')).toBe(true);
     expect(canOpen('GESTOR_ORDENES', 'bloqueos')).toBe(false);
@@ -32,6 +32,11 @@ describe('panel access', () => {
     expect(canOpen('DOCTOR', 'usuarios')).toBe(false);
     expect(canOpen('RECEPCION', 'usuarios')).toBe(false);
     expect(canOpen('GESTOR_ORDENES', 'usuarios')).toBe(false);
+    expect(canOpen('ADMIN', 'comisiones')).toBe(true);
+    expect(canOpen('SUPER_ADMIN', 'vendedores')).toBe(true);
+    expect(canOpen('GESTOR_ORDENES', 'comisiones')).toBe(false);
+    expect(canOpen('GESTOR_ORDENES', 'vendedores')).toBe(false);
+    expect(canOpen('RECEPCION', 'comisiones')).toBe(false);
     expect(canOpen('SIN_ACCESO', 'citas')).toBe(false);
     expect(modulesFor('DOCTOR').map((module) => module.path)).toEqual(['citas', 'bloqueos']);
     expect(modulesFor('GESTOR_ORDENES').map((module) => module.path)).toEqual(['ordenes']);

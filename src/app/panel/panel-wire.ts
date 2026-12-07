@@ -9,6 +9,11 @@ import {
   Asistencia,
   BlockConflict,
   ChangeOwnPasswordRequest,
+  CommissionReport,
+  CreateSellerRequest,
+  Seller,
+  SellerCommission,
+  UpdateSellerRequest,
   Consultorio,
   CreateStaffUserRequest,
   CreateAppointmentRequest,
@@ -258,6 +263,7 @@ export function orderFromWire(orden: WireOrder): LabOrder {
     utilidad: orden.profit,
     casilla: orden.storageSlot ?? '',
     estado: STATUS_FROM_WIRE[orden.status],
+    entregadaEn: orden.deliveredAt ?? null,
   };
 }
 
@@ -333,4 +339,93 @@ export function blockConflictsFromError(error: unknown): BlockConflict[] {
 /** El mensaje del servidor viene en inglés: el front pone su propia frase según el estado. */
 export function publicOrderFromWire(body: WirePublicOrder): PublicOrderStatus {
   return { estado: body.status ? STATUS_FROM_WIRE[body.status] : null };
+}
+
+export interface WireSeller {
+  id: string;
+  name: string;
+  storageSlot: string;
+  active: boolean;
+}
+
+export function sellerFromWire(seller: WireSeller): Seller {
+  return { id: seller.id, nombre: seller.name, casilla: seller.storageSlot, activo: seller.active };
+}
+
+export function sellerCreateToWire(seller: CreateSellerRequest): { name: string; storageSlot: string } {
+  return { name: seller.nombre, storageSlot: seller.casilla };
+}
+
+export function sellerUpdateToWire(changes: UpdateSellerRequest): {
+  name?: string;
+  storageSlot?: string;
+  active?: boolean;
+} {
+  return {
+    ...(changes.nombre !== undefined ? { name: changes.nombre } : {}),
+    ...(changes.casilla !== undefined ? { storageSlot: changes.casilla } : {}),
+    ...(changes.activo !== undefined ? { active: changes.activo } : {}),
+  };
+}
+
+export interface WireCommissionItem {
+  orderId: string;
+  orderNumber: string;
+  patientName: string;
+  lensType: string;
+  storageSlot: string | null;
+  price: number;
+  deliveredAt: string;
+  commission: number;
+}
+
+export interface WireSellerCommission {
+  sellerId: string | null;
+  name: string | null;
+  storageSlot: string | null;
+  orders: number;
+  sales: number;
+  commission: number;
+  items: WireCommissionItem[];
+}
+
+export interface WireCommissionReport {
+  weekStart: string;
+  weekEnd: string;
+  rate: number;
+  totals: { orders: number; sales: number; commission: number };
+  sellers: WireSellerCommission[];
+  unassigned: WireSellerCommission | null;
+}
+
+function sellerCommissionFromWire(row: WireSellerCommission): SellerCommission {
+  return {
+    vendedorId: row.sellerId ?? null,
+    nombre: row.name ?? null,
+    casilla: row.storageSlot ?? null,
+    ordenes: row.orders,
+    ventas: row.sales,
+    comision: row.commission,
+    items: row.items.map((item) => ({
+      ordenId: item.orderId,
+      numeroOrden: item.orderNumber,
+      nombrePaciente: item.patientName,
+      tipoLente: item.lensType,
+      casilla: item.storageSlot ?? '',
+      precio: item.price,
+      entregadaEn: item.deliveredAt,
+      comision: item.commission,
+    })),
+  };
+}
+
+export function commissionReportFromWire(report: WireCommissionReport): CommissionReport {
+  return {
+    semanaInicio: report.weekStart,
+    semanaFin: report.weekEnd,
+    porcentaje: report.rate,
+    totales: { ordenes: report.totals.orders, ventas: report.totals.sales, comision: report.totals.commission },
+    vendedores: report.sellers.map(sellerCommissionFromWire),
+    sinAsignar: report.unassigned ? sellerCommissionFromWire(report.unassigned) : null,
+  };
 }

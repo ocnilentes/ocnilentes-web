@@ -1,0 +1,134 @@
+<main class="panel-card">
+  <header class="view-head">
+    <div>
+      <h1>Vendedores</h1>
+      <p class="lead">Cada vendedor tiene una casilla. Al entregar una orden, la comisión es del vendedor de su casilla.</p>
+    </div>
+    <button type="button" class="new-seller" (click)="openCreate()">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+      Nuevo vendedor
+    </button>
+  </header>
+
+  @if (statusMessage()) {
+    <p class="note status" role="status">{{ statusMessage() }}</p>
+  }
+
+  @if (loading()) {
+    <p class="state" role="status">Cargando vendedores…</p>
+  } @else if (errorMessage()) {
+    <div class="state">
+      <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
+      <p class="notice" role="alert">{{ errorMessage() }}</p>
+      <button type="button" class="ghost" (click)="load()">Volver a intentar</button>
+    </div>
+  } @else if (sellers().length === 0) {
+    <div class="state">
+      <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
+      <p>Todavía no hay vendedores. Regístralos con su casilla para poder entregar órdenes.</p>
+    </div>
+  } @else {
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Vendedores, desplazable">
+      <table class="data-table sellers-table">
+        <thead>
+          <tr>
+            <th scope="col">Nombre</th>
+            <th scope="col">Casilla</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (seller of sellers(); track seller.id) {
+            <tr [class.is-inactive]="!seller.activo" [attr.data-seller]="seller.casilla">
+              <td class="nombre">{{ seller.nombre }}</td>
+              <td class="casilla">{{ seller.casilla }}</td>
+              <td>
+                <span class="pill" [class.is-active]="seller.activo">{{ seller.activo ? 'Activo' : 'Inactivo' }}</span>
+              </td>
+              <td>
+                <div class="row-actions" role="group" [attr.aria-label]="'Acciones de ' + seller.nombre">
+                  <button type="button" class="ghost small" (click)="openEdit(seller)">Editar</button>
+                  <button type="button" class="ghost small" [class.danger]="seller.activo" (click)="openToggle(seller)">
+                    {{ seller.activo ? 'Desactivar' : 'Activar' }}
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</main>
+
+@switch (modal()) {
+  @case ('create') {
+    <app-modal
+      heading="Nuevo vendedor"
+      confirmLabel="Registrar"
+      cancelLabel="Cancelar"
+      busyLabel="Guardando…"
+      [busy]="sending()"
+      (confirmed)="submit()"
+      (cancelled)="closeModal()"
+    >
+      <ng-container *ngTemplateOutlet="sellerFields" />
+      @if (modalError()) {
+        <p class="notice" role="alert">{{ modalError() }}</p>
+      }
+    </app-modal>
+  }
+  @case ('edit') {
+    <app-modal
+      [heading]="'Editar a ' + (target()?.nombre ?? '')"
+      confirmLabel="Guardar cambios"
+      cancelLabel="Cancelar"
+      busyLabel="Guardando…"
+      [busy]="sending()"
+      (confirmed)="submit()"
+      (cancelled)="closeModal()"
+    >
+      <ng-container *ngTemplateOutlet="sellerFields" />
+      <p class="note warn">Cambiar la casilla no cambia las órdenes ya entregadas: siguen siendo de este vendedor.</p>
+      @if (modalError()) {
+        <p class="notice" role="alert">{{ modalError() }}</p>
+      }
+    </app-modal>
+  }
+  @case ('toggle') {
+    <app-modal
+      [variant]="target()?.activo ? 'danger' : 'success'"
+      [heading]="(target()?.activo ? '¿Desactivar a ' : '¿Activar a ') + (target()?.nombre ?? '') + '?'"
+      [confirmLabel]="target()?.activo ? 'Desactivar' : 'Activar'"
+      cancelLabel="Cancelar"
+      busyLabel="Guardando…"
+      [busy]="sending()"
+      (confirmed)="submit()"
+      (cancelled)="closeModal()"
+    >
+      @if (target()?.activo) {
+        <p>La casilla {{ target()?.casilla }} queda libre para otro vendedor y ya no se podrán entregar órdenes a su nombre. Sus comisiones pasadas no cambian.</p>
+      } @else {
+        <p>Las órdenes con la casilla {{ target()?.casilla }} volverán a ser de {{ target()?.nombre }} al entregarlas.</p>
+      }
+      @if (modalError()) {
+        <p class="notice" role="alert">{{ modalError() }}</p>
+      }
+    </app-modal>
+  }
+}
+
+<ng-template #sellerFields>
+  <form class="seller-form" novalidate (keydown.enter)="onEnter($event)" (submit)="$event.preventDefault()">
+    <label>
+      Nombre
+      <input data-autofocus name="nombre" type="text" autocomplete="off" [attr.maxlength]="NAME_MAX" [value]="form().nombre" (input)="setField('nombre', $event)" />
+    </label>
+    <label>
+      Casilla
+      <input name="casilla" type="text" autocomplete="off" [attr.maxlength]="SLOT_MAX" [value]="form().casilla" (input)="setField('casilla', $event)" />
+      <span class="hint">El número de casillero del vendedor, como se escribe en la hoja de órdenes.</span>
+    </label>
+  </form>
+</ng-template>

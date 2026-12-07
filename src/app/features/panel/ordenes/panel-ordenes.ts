@@ -1,5 +1,5 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
-import { LabOrder, OrderNotices, OrderStatus } from '../../../panel/panel.models';
+import { LabOrder, OrderNotices, OrderStatus, Seller } from '../../../panel/panel.models';
 import { PanelApi } from '../../../panel/panel-api.service';
 import { demoOrders } from '../../../panel/demo-orders';
 import {
@@ -11,7 +11,7 @@ import {
   ordersForDay,
   type OrderFormValue,
 } from '../../../panel/panel-access';
-import { apiErrorMessage, serverUnavailable } from '../../../panel/auth.interceptor';
+import { apiErrorCode, apiErrorMessage, serverUnavailable } from '../../../panel/auth.interceptor';
 import {
   ORDER_ABSENT_MESSAGE,
   formatCop,
@@ -55,6 +55,9 @@ export class PanelOrdenes {
   protected readonly modalError = signal('');
   protected readonly modal = signal<'closed' | 'confirm' | 'done' | 'deliver' | 'deliver-error'>('closed');
   protected readonly deliverTarget = signal<LabOrder | null>(null);
+  /** Vendedores activos: al entregar se elige de quién es la comisión (su casilla). */
+  protected readonly sellers = signal<Seller[]>([]);
+  protected readonly deliverSlot = signal('');
   protected readonly savedLocally = signal(false);
   protected readonly notices = signal<OrderNotices>({ estado: 'DESCONOCIDO', en: null });
   /** Lo que el gestor lee al finalizar: si los WhatsApp salen ya o cuándo saldrán. */
@@ -70,6 +73,7 @@ export class PanelOrdenes {
 
   constructor() {
     this.load();
+    this.loadSellers();
   }
 
   protected showToday(): void {
@@ -145,8 +149,14 @@ export class PanelOrdenes {
       return;
     }
     this.deliverTarget.set(orden);
+    this.deliverSlot.set(sellerSlotFor(this.sellers(), orden.casilla));
     this.modalError.set('');
     this.modal.set('deliver');
+  }
+
+  protected chooseDeliverSlot(event: Event): void {
+    this.deliverSlot.set((event.target as HTMLSelectElement).value);
+    this.modalError.set('');
   }
 
   protected cancelDeliver(): void {
@@ -163,11 +173,18 @@ export class PanelOrdenes {
       return;
     }
     const estado: OrderStatus = 'ENTREGADA';
+    const casilla = this.deliverSlot();
+    if (this.sellers().length > 0 && !casilla) {
+      this.modalError.set('Elige el vendedor que hizo la venta.');
+      this.modal.set('deliver');
+      return;
+    }
     this.sending.set(true);
-    this.api.updateOrder(orden.id, { estado }).subscribe({
-      next: () => {
+    // La casilla va con la entrega: el servidor la fija y con ella el vendedor que gana la comisión.
+    this.api.updateOrder(orden.id, casilla ? { estado, casilla } : { estado }).subscribe({
+      next: (updated) => {
         this.sending.set(false);
-        this.applyEstado(orden.id, estado);
+        this.saved.update((orders) => orders.map((order) => (order.id === updated.id ? updated : order)));
         this.deliverTarget.set(null);
         this.modal.set('closed');
       },
@@ -181,7 +198,9 @@ export class PanelOrdenes {
           return;
         }
         this.modalError.set(apiErrorMessage(error, 'No pudimos marcar la orden como entregada.'));
-        this.modal.set('deliver-error');
+        // Si el problema es el vendedor, se queda en el diálogo para elegir otro.
+        const code = apiErrorCode(error);
+        this.modal.set(code === 'SLOT_REQUIRED' || code === 'UNKNOWN_SLOT' ? 'deliver' : 'deliver-error');
       },
     });
   }
@@ -265,6 +284,14 @@ export class PanelOrdenes {
     this.saved.update((orders) => [...arrived, ...orders]);
   }
 
+  /** Sin vendedores (sin conexión o sin permiso) se entrega sin elegir: el servidor valida la casilla. */
+  private loadSellers(): void {
+    this.api.sellers().subscribe({
+      next: (sellers) => this.sellers.set(sellers.filter((seller) => seller.activo)),
+      error: () => this.sellers.set([]),
+    });
+  }
+
   protected closeDone(): void {
     this.modal.set('closed');
   }
@@ -302,6 +329,15 @@ export class PanelOrdenes {
       },
     });
   }
+}
+
+/** Casilla del vendedor activo que coincide con la de la orden (sin distinguir mayúsculas), o ''. */
+export function sellerSlotFor(sellers: Seller[], casilla: string): string {
+  const wanted = casilla.trim().toLocaleLowerCase('es-CO');
+  if (!wanted) {
+    return '';
+  }
+  return sellers.find((seller) => seller.casilla.trim().toLocaleLowerCase('es-CO') === wanted)?.casilla ?? '';
 }
 
 function noticesMessage(notices: OrderNotices): string {

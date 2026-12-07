@@ -24,7 +24,14 @@ describe('PanelOrdenes · paso a entregada', () => {
     status,
   });
 
-  function setup() {
+  const vendedores = [
+    { id: 's-1', name: 'Carlos', storageSlot: '4', active: true },
+    { id: 's-2', name: 'Laura', storageSlot: '9', active: true },
+    { id: 's-3', name: 'Retirado', storageSlot: '5', active: false },
+  ];
+
+  /** Sin vendedores (por defecto) el diálogo no pide elegir y se envía solo el estado. */
+  function setup(sellers: unknown[] = []) {
     TestBed.configureTestingModule({
       imports: [PanelOrdenes],
       providers: [provideHttpClient(), provideHttpClientTesting()],
@@ -37,6 +44,7 @@ describe('PanelOrdenes · paso a entregada', () => {
     expect(list.request.params.get('to')).toBe(bogotaToday());
     expect(list.request.params.get('dateType')).toBe('ARRIVAL');
     list.flush([orden()]);
+    http.expectOne((r) => r.url === '/api/v1/panel/sellers' && r.method === 'GET').flush(sellers);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const group = () => root.querySelector('[role="group"][aria-label="Estado de la orden OC-7"]') as HTMLElement;
@@ -102,6 +110,42 @@ describe('PanelOrdenes · paso a entregada', () => {
     expect(dialog()?.textContent).not.toContain('Cannot go back');
     press('Volver a intentar');
     http.expectOne('/api/v1/panel/orders/o1').flush(orden('DELIVERED'));
+  });
+
+  it('preselects the seller who owns the order slot and sends it with the delivery', () => {
+    const { dialog, pick, press } = setup(vendedores);
+    pick('Entregada');
+    const select = dialog()!.querySelector('select') as HTMLSelectElement;
+    // Solo vendedores activos.
+    expect(Array.from(select.options).map((option) => option.value)).toEqual(['', '4', '9']);
+    expect(select.value).toBe('4');
+    select.value = '9';
+    select.dispatchEvent(new Event('change'));
+    press('Sí, entregada');
+    const request = http.expectOne('/api/v1/panel/orders/o1');
+    expect(request.request.body).toEqual({ status: 'DELIVERED', storageSlot: '9' });
+    request.flush({ ...orden('DELIVERED'), storageSlot: '9' });
+  });
+
+  it('asks for a seller when nobody owns the order slot and keeps the dialog on UNKNOWN_SLOT', () => {
+    const { fixture, dialog, pick, press } = setup([{ id: 's-2', name: 'Laura', storageSlot: '9', active: true }]);
+    pick('Entregada');
+    expect((dialog()!.querySelector('select') as HTMLSelectElement).value).toBe('');
+    press('Sí, entregada');
+    http.expectNone('/api/v1/panel/orders/o1');
+    expect(dialog()?.textContent).toContain('Elige el vendedor que hizo la venta.');
+
+    const select = dialog()!.querySelector('select') as HTMLSelectElement;
+    select.value = '9';
+    select.dispatchEvent(new Event('change'));
+    press('Sí, entregada');
+    http
+      .expectOne('/api/v1/panel/orders/o1')
+      .flush({ code: 'UNKNOWN_SLOT', message: 'No seller.' }, { status: 422, statusText: 'Unprocessable Entity' });
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(dialog()?.textContent).toContain('¿Marcar la orden OC-7 como entregada?');
+    expect(dialog()?.textContent).toContain('Esa casilla no es de ningún vendedor activo.');
   });
 
   it('asks the server for the chosen day when the date changes', () => {

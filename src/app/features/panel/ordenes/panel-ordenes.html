@@ -98,13 +98,18 @@
                   <td class="money"><input aria-label="Costo" type="text" inputmode="numeric" [value]="row.costo" (input)="updateMoney(row.key, 'costo', $event)" /></td>
                   <td class="money"><input aria-label="Precio" type="text" inputmode="numeric" [value]="row.precio" (input)="updateMoney(row.key, 'precio', $event)" /></td>
                   <td class="money utilidad">{{ utilityText(row.costo, row.precio) }}</td>
-                  <td><input aria-label="Casilla" type="text" class="casilla" [value]="row.casilla" (input)="updateDraft(row.key, 'casilla', inputValue($event))" /></td>
+                  <td><input aria-label="Casilla" type="text" class="casilla" list="casillas-vendedores" [value]="row.casilla" (input)="updateDraft(row.key, 'casilla', inputValue($event))" /></td>
                   <td class="draft-status">Al finalizar: lista</td>
                 </tr>
               }
             }
           </tbody>
         </table>
+        <datalist id="casillas-vendedores">
+          @for (seller of sellers(); track seller.id) {
+            <option [value]="seller.casilla">{{ seller.nombre }}</option>
+          }
+        </datalist>
       </div>
       @if (isToday()) {
         <div class="card-foot sheet-actions">
@@ -154,6 +159,28 @@
       (cancelled)="cancelDeliver()"
     >
       <p>{{ deliverTarget()?.nombrePaciente }} ya recogió sus lentes. Esto corta el recordatorio y no se puede deshacer desde el panel.</p>
+      @if (sellers().length > 0) {
+        <label class="deliver-seller">
+          Vendedor (casilla)
+          <select
+            data-autofocus
+            name="vendedor"
+            [value]="deliverSlot()"
+            [attr.aria-invalid]="!!modalError()"
+            aria-describedby="deliver-seller-hint"
+            (change)="chooseDeliverSlot($event)"
+          >
+            <option value="" [selected]="!deliverSlot()">Elige el vendedor…</option>
+            @for (seller of sellers(); track seller.id) {
+              <option [value]="seller.casilla" [selected]="seller.casilla === deliverSlot()">{{ seller.nombre }} — casilla {{ seller.casilla }}</option>
+            }
+          </select>
+          <span class="hint" id="deliver-seller-hint">La comisión de esta venta queda para este vendedor y ya no se puede cambiar.</span>
+        </label>
+      }
+      @if (modalError()) {
+        <p class="notice" role="alert">{{ modalError() }}</p>
+      }
     </app-modal>
   }
   @case ('deliver-error') {

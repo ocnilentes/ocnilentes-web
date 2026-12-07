@@ -90,7 +90,7 @@ describe('PanelShell', () => {
     const { root, q } = await setup({ id: '1', nombre: 'Dueña', rol: 'SUPER_ADMIN' });
     expect(q('.profile-role')?.textContent).toBe('Super administración');
     const links = Array.from(root.querySelectorAll('nav[aria-label="Módulos"] a')).map((a) => a.textContent?.trim());
-    expect(links).toEqual(['Citas', 'Bloqueos', 'Órdenes', 'Usuarios']);
+    expect(links).toEqual(['Citas', 'Bloqueos', 'Órdenes', 'Usuarios', 'Vendedores', 'Comisiones']);
   });
 
   it('shows no modules for an unknown role', async () => {

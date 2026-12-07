@@ -7,7 +7,9 @@ import {
   AppointmentQuery,
   ArrivalsResult,
   ChangeOwnPasswordRequest,
+  CommissionReport,
   CreateAppointmentRequest,
+  CreateSellerRequest,
   CreateStaffUserRequest,
   CreateOrderRequest,
   CreateScheduleBlockRequest,
@@ -17,22 +19,27 @@ import {
   PanelUser,
   PublicOrderStatus,
   ScheduleBlock,
+  Seller,
   StaffUser,
   UpdateAppointmentRequest,
   UpdateOrderRequest,
+  UpdateSellerRequest,
   UpdateStaffUserRequest,
 } from './panel.models';
 import {
   WireAppointment,
+  WireCommissionReport,
   WireLoginResponse,
   WireOrder,
   WirePublicOrder,
   WireScheduleBlock,
+  WireSeller,
   WireStaffUser,
   WireUser,
   appointmentCreateToWire,
   appointmentFromWire,
   appointmentUpdateToWire,
+  commissionReportFromWire,
   newOrderToWire,
   orderFromWire,
   orderStatusToWire,
@@ -41,6 +48,9 @@ import {
   publicOrderFromWire,
   scheduleBlockCreateToWire,
   scheduleBlockFromWire,
+  sellerCreateToWire,
+  sellerFromWire,
+  sellerUpdateToWire,
   staffUserCreateToWire,
   staffUserFromWire,
   staffUserUpdateToWire,
@@ -187,6 +197,39 @@ export class PanelApi {
     return this.http
       .patch<WireOrder>(`${this.base}/panel/orders/${encodeURIComponent(id)}`, orderUpdateToWire(payload))
       .pipe(map(orderFromWire));
+  }
+
+  /** Vendedores activos e inactivos, por nombre. */
+  sellers(): Observable<Seller[]> {
+    return this.http
+      .get<WireSeller[]>(`${this.base}/panel/sellers`)
+      .pipe(map((sellers) => sellers.map(sellerFromWire)));
+  }
+
+  createSeller(payload: CreateSellerRequest): Observable<Seller> {
+    return this.http
+      .post<WireSeller>(`${this.base}/panel/sellers`, sellerCreateToWire(payload))
+      .pipe(map(sellerFromWire));
+  }
+
+  updateSeller(id: string, changes: UpdateSellerRequest): Observable<Seller> {
+    return this.http
+      .patch<WireSeller>(`${this.base}/panel/sellers/${encodeURIComponent(id)}`, sellerUpdateToWire(changes))
+      .pipe(map(sellerFromWire));
+  }
+
+  /**
+   * Comisión de la semana de pago (sábado a viernes) que contiene `semana`. Sin `porcentaje`, el
+   * servidor usa el de siempre (3 %).
+   */
+  commissionReport(semana: string, porcentaje?: number): Observable<CommissionReport> {
+    let params = new HttpParams().set('weekOf', semana);
+    if (porcentaje !== undefined) {
+      params = params.set('rate', String(porcentaje));
+    }
+    return this.http
+      .get<WireCommissionReport>(`${this.base}/panel/reports/commissions`, { params })
+      .pipe(map(commissionReportFromWire));
   }
 
   publicOrder(numeroOrden: string): Observable<PublicOrderStatus> {
