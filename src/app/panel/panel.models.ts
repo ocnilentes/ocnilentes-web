@@ -78,11 +78,15 @@ export interface LabOrder {
   nombrePaciente: string;
   telefono: string;
   tipoLente: string;
-  costo: number;
+  /** null: se registró sin costo. */
+  costo: number | null;
   precio: number;
-  utilidad: number;
+  /** null mientras no se conozca el costo. */
+  utilidad: number | null;
   casilla: string;
   estado: OrderStatus;
+  /** Momento de la entrega (ISO, UTC). Solo en órdenes entregadas. */
+  entregadaEn?: string | null;
 }
 
 export interface CreateOrderRequest {
@@ -92,7 +96,8 @@ export interface CreateOrderRequest {
   nombrePaciente: string;
   telefono: string;
   tipoLente: string;
-  costo: number;
+  /** Opcional: null si no se escribió. */
+  costo: number | null;
   precio: number;
   casilla: string;
 }
@@ -194,7 +199,60 @@ export interface BlockConflict {
   nombre: string;
 }
 
-export type PanelPath = 'citas' | 'bloqueos' | 'ordenes' | 'usuarios';
+/** Vendedor: su casilla dice de quién es la comisión de una orden entregada. */
+export interface Seller {
+  id: string;
+  nombre: string;
+  casilla: string;
+  activo: boolean;
+}
+
+export interface CreateSellerRequest {
+  nombre: string;
+  casilla: string;
+}
+
+/** Campos omitidos no cambian. */
+export interface UpdateSellerRequest {
+  nombre?: string;
+  casilla?: string;
+  activo?: boolean;
+}
+
+export interface CommissionItem {
+  ordenId: string;
+  numeroOrden: string;
+  nombrePaciente: string;
+  tipoLente: string;
+  casilla: string;
+  precio: number;
+  /** ISO, UTC. */
+  entregadaEn: string;
+  comision: number;
+}
+
+/** Fila de un vendedor. En «sin asignar», `vendedorId`, `nombre` y `casilla` son null. */
+export interface SellerCommission {
+  vendedorId: string | null;
+  nombre: string | null;
+  casilla: string | null;
+  ordenes: number;
+  ventas: number;
+  comision: number;
+  items: CommissionItem[];
+}
+
+/** Comisión semanal: semana de pago de sábado a viernes, por fecha de entrega. */
+export interface CommissionReport {
+  semanaInicio: string;
+  semanaFin: string;
+  porcentaje: number;
+  totales: { ordenes: number; ventas: number; comision: number };
+  vendedores: SellerCommission[];
+  sinAsignar: SellerCommission | null;
+}
+
+export type PanelPath = 'citas' | 'bloqueos' | 'ordenes' | 'usuarios' | 'vendedores' | 'comisiones';
 
 export interface PanelModule {
   path: PanelPath;

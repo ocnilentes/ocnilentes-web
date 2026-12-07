@@ -1,4 +1,6 @@
 import {
+  newOrderToWire,
+  orderFromWire,
   ownPasswordToWire,
   roleFromWire,
   roleToWire,
@@ -69,5 +71,40 @@ describe('panel-wire · roles y usuarios', () => {
       currentPassword: 'vieja',
       newPassword: 'nueva123',
     });
+  });
+});
+
+describe('panel-wire · órdenes sin costo', () => {
+  it('does not send the cost when it is empty and shows unknown cost and profit as null', () => {
+    const nueva = {
+      numeroOrden: 'OC-1',
+      laboratorio: 'Lab',
+      fechaVenta: '2026-11-30',
+      nombrePaciente: 'Ana',
+      telefono: '3001112233',
+      tipoLente: 'Monofocal',
+      costo: null,
+      precio: 150000,
+      casilla: '4',
+    };
+    expect(newOrderToWire(nueva)).not.toHaveProperty('cost');
+    expect(newOrderToWire({ ...nueva, costo: 80000 })).toMatchObject({ cost: 80000, price: 150000 });
+
+    const orden = orderFromWire({
+      id: 'o1',
+      orderNumber: 'OC-1',
+      laboratory: 'Lab',
+      saleDate: '2026-11-30',
+      arrivalDate: '2026-12-02',
+      patientName: 'Ana',
+      phone: '573001112233',
+      lensType: 'Monofocal',
+      price: 150000,
+      storageSlot: '4',
+      status: 'READY',
+    });
+    expect(orden.costo).toBeNull();
+    expect(orden.utilidad).toBeNull();
+    expect(orden.precio).toBe(150000);
   });
 });

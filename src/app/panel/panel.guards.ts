@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { canOpen, modulesFor } from './panel-access';
+import { PanelPath } from './panel.models';
 import { SessionStore } from './session.store';
 
 export const guestGuard: CanActivateFn = () => {
@@ -32,8 +33,14 @@ export const roleGuard: CanActivateFn = (route) => {
     return router.createUrlTree(['/panel', 'login']);
   }
   const path = route.routeConfig?.path;
-  if (path === 'citas' || path === 'bloqueos' || path === 'ordenes' || path === 'usuarios') {
+  if (isPanelPath(path)) {
     return canOpen(usuario.rol, path) ? true : router.createUrlTree(['/panel']);
   }
   return router.createUrlTree(['/panel']);
 };
+
+const PANEL_PATHS: readonly PanelPath[] = ['citas', 'bloqueos', 'ordenes', 'usuarios', 'vendedores', 'comisiones'];
+
+function isPanelPath(path: string | undefined): path is PanelPath {
+  return (PANEL_PATHS as readonly string[]).includes(path ?? '');
+}

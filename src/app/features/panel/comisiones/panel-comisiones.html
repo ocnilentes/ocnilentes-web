@@ -1,0 +1,157 @@
+<main class="panel-card">
+  <header class="view-head">
+    <div>
+      <h1>Comisiones</h1>
+      <p class="lead">Lo que gana cada vendedor por las órdenes entregadas de sábado a viernes. Se paga el sábado siguiente.</p>
+    </div>
+    <div class="toolbar" role="group" aria-label="Semana del reporte">
+      <button type="button" class="ghost week-nav" aria-label="Semana anterior" (click)="previousWeek()">‹</button>
+      <button type="button" class="today" [attr.aria-pressed]="isCurrentWeek()" (click)="thisWeek()">Esta semana</button>
+      <button type="button" class="ghost week-nav" aria-label="Semana siguiente" [disabled]="isCurrentWeek()" (click)="nextWeek()">›</button>
+      <input type="date" aria-label="Ver la semana de este día" [value]="semana()" (change)="chooseDay($event)" />
+    </div>
+  </header>
+
+  <section class="report">
+    <div class="section-head">
+      <div>
+        <h2>Del sábado {{ formatIsoDate(semana()) }} al viernes {{ formatIsoDate(weekEnd()) }}</h2>
+        @if (isCurrentWeek()) {
+          <p class="hint">Semana en curso: puede cambiar hasta que termine el viernes.</p>
+        }
+      </div>
+      <form class="rate" novalidate (submit)="applyRate($event)">
+        <label>
+          Comisión
+          <span class="rate-input">
+            <input
+              name="porcentaje"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              maxlength="6"
+              [value]="porcentaje()"
+              [attr.aria-invalid]="!!rateError()"
+              aria-describedby="rate-error"
+              (input)="setRate($event)"
+            />
+            <span aria-hidden="true">%</span>
+          </span>
+        </label>
+        <button type="submit" class="ghost small">Calcular</button>
+        @if (porcentaje() !== '3') {
+          <button type="button" class="plain small" (click)="resetRate()">Volver a 3 %</button>
+        }
+      </form>
+    </div>
+    @if (rateError()) {
+      <p class="notice" id="rate-error" role="alert">{{ rateError() }}</p>
+    }
+
+    @if (loading()) {
+      <p class="state" role="status">Calculando comisiones…</p>
+    } @else if (errorMessage()) {
+      <div class="state">
+        <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
+        <p class="notice" role="alert">{{ errorMessage() }}</p>
+        <button type="button" class="ghost" (click)="load()">Volver a intentar</button>
+      </div>
+    } @else if (report(); as report) {
+      <dl class="totals">
+        <div>
+          <dt>Órdenes entregadas</dt>
+          <dd>{{ report.totales.ordenes }}</dd>
+        </div>
+        <div>
+          <dt>Ventas</dt>
+          <dd>{{ formatCop(report.totales.ventas) }}</dd>
+        </div>
+        <div class="total-commission">
+          <dt>Comisión total ({{ formatRate(report.porcentaje) }} %)</dt>
+          <dd>{{ formatCop(report.totales.comision) }}</dd>
+        </div>
+      </dl>
+
+      @if (rows().length === 0) {
+        <div class="state">
+          <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
+          <p>No se entregaron órdenes esta semana.</p>
+        </div>
+      } @else {
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Comisión por vendedor, desplazable">
+          <table class="data-table commissions-table">
+            <thead>
+              <tr>
+                <th scope="col">Vendedor</th>
+                <th scope="col">Casilla</th>
+                <th scope="col" class="number">Órdenes</th>
+                <th scope="col" class="money">Ventas</th>
+                <th scope="col" class="money">Comisión</th>
+                <th scope="col"><span class="visually-hidden">Detalle</span></th>
+              </tr>
+            </thead>
+            @for (row of rows(); track keyOf(row)) {
+              <tbody [class.is-unassigned]="!row.vendedorId">
+                <tr class="seller-row" [attr.data-seller]="keyOf(row)">
+                  <th scope="row" class="nombre">{{ row.nombre ?? 'Sin asignar' }}</th>
+                  <td>{{ row.casilla ?? '—' }}</td>
+                  <td class="number">{{ row.ordenes }}</td>
+                  <td class="money">{{ formatCop(row.ventas) }}</td>
+                  <td class="money commission">{{ formatCop(row.comision) }}</td>
+                  <td>
+                    <button
+                      type="button"
+                      class="ghost small"
+                      [attr.aria-expanded]="isExpanded(row)"
+                      [attr.aria-controls]="'detalle-' + keyOf(row)"
+                      (click)="toggle(row)"
+                    >
+                      {{ isExpanded(row) ? 'Ocultar órdenes' : 'Ver órdenes' }}
+                    </button>
+                  </td>
+                </tr>
+                @if (!row.vendedorId) {
+                  <tr class="unassigned-hint">
+                    <td colspan="6">Órdenes entregadas antes de registrar vendedores cuya casilla no es de ningún vendedor activo. Revisa a quién corresponden.</td>
+                  </tr>
+                }
+                @if (isExpanded(row)) {
+                  <tr class="detail" [id]="'detalle-' + keyOf(row)">
+                    <td colspan="6">
+                      <table class="items">
+                        <thead>
+                          <tr>
+                            <th scope="col">Orden</th>
+                            <th scope="col">Paciente</th>
+                            <th scope="col">Tipo de lente</th>
+                            <th scope="col">Casilla</th>
+                            <th scope="col">Entregada</th>
+                            <th scope="col" class="money">Precio</th>
+                            <th scope="col" class="money">Comisión</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (item of row.items; track item.ordenId) {
+                            <tr>
+                              <td class="numero">{{ item.numeroOrden }}</td>
+                              <td>{{ item.nombrePaciente }}</td>
+                              <td>{{ item.tipoLente }}</td>
+                              <td>{{ item.casilla || '—' }}</td>
+                              <td>{{ formatDelivery(item.entregadaEn) }}</td>
+                              <td class="money">{{ formatCop(item.precio) }}</td>
+                              <td class="money">{{ formatCop(item.comision) }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+        </div>
+      }
+    }
+  </section>
+</main>
