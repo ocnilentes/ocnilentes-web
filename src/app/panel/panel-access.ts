@@ -170,6 +170,77 @@ export function createOrderPayload(
   };
 }
 
+export type OrderField = keyof OrderFormValue;
+
+export interface OrderRowIssue {
+  key: string;
+  /** Campos por corregir, en el orden de la hoja. */
+  fields: OrderField[];
+  /** El número ya está en otra fila de la hoja o entre las órdenes registradas. */
+  duplicate: 'HOJA' | 'REGISTRADA' | null;
+  message: string;
+}
+
+const REQUIRED_ORDER_FIELDS: [OrderField, string][] = [
+  ['numeroOrden', 'el número de orden'],
+  ['laboratorio', 'el laboratorio'],
+  ['fechaVenta', 'la fecha de venta'],
+  ['nombrePaciente', 'el paciente'],
+  ['telefono', 'el teléfono'],
+  ['tipoLente', 'el tipo de lente'],
+  ['precio', 'el precio'],
+];
+
+/** Igual que Agendify: «oc-7» y « OC-7 » son la misma orden. */
+function orderNumberKey(numero: string): string {
+  return numero.trim().toUpperCase();
+}
+
+/**
+ * Lo que falta corregir en la hoja, fila por fila (las vacías se ignoran). De un número repetido se
+ * marca la segunda fila, que es la que sobra. `registered`: números ya guardados que se conocen.
+ */
+export function orderSheetIssues(
+  rows: (OrderFormValue & { key: string })[],
+  registered: string[] = [],
+): OrderRowIssue[] {
+  const saved = new Set(registered.map(orderNumberKey));
+  const seen = new Set<string>();
+  const issues: OrderRowIssue[] = [];
+  rows.forEach((row, index) => {
+    if (blankDraft(row)) {
+      return;
+    }
+    const numero = orderNumberKey(row.numeroOrden);
+    const missing = REQUIRED_ORDER_FIELDS.filter(([field]) => !row[field].trim());
+    const fields = missing.map(([field]) => field);
+    const problems: string[] = [];
+
+    let duplicate: OrderRowIssue['duplicate'] = null;
+    if (numero) {
+      duplicate = seen.has(numero) ? 'HOJA' : saved.has(numero) ? 'REGISTRADA' : null;
+      seen.add(numero);
+    }
+    if (duplicate) {
+      fields.unshift('numeroOrden');
+      problems.push(duplicate === 'HOJA' ? 'ya la escribiste en esta hoja' : 'ya está registrada en las órdenes de hoy');
+    }
+    if (missing.length > 0) {
+      const names = new Intl.ListFormat('es').format(missing.map(([, name]) => name));
+      problems.push(`${missing.length === 1 ? 'falta' : 'faltan'} ${names}`);
+    }
+    if (row.precio.trim() && parseCop(row.precio) === null) {
+      fields.push('precio');
+      problems.push('el precio debe ser un entero en pesos');
+    }
+    if (fields.length > 0) {
+      const name = numero ? `Orden ${row.numeroOrden.trim()}` : `Fila nueva ${index + 1}`;
+      issues.push({ key: row.key, fields, duplicate, message: `${name}: ${problems.join('; ')}.` });
+    }
+  });
+  return issues;
+}
+
 export function ordersForDay(orders: LabOrder[], fecha: string, query = ''): LabOrder[] {
   const needle = query.trim().toLocaleLowerCase('es-CO');
   return orders.filter((order) => {

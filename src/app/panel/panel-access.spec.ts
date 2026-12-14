@@ -9,12 +9,54 @@ import {
   canOpen,
   createOrderPayload,
   formatMiles,
+  orderSheetIssues,
   modulesFor,
   ordersForDay,
   pastOrderDays,
   type OrderFormValue,
 } from './panel-access';
 import { DEMO_PAST_ORDERS } from './demo-orders';
+
+describe('orderSheetIssues', () => {
+  const row = (key: string, changes: Partial<OrderFormValue> = {}) => ({
+    key,
+    numeroOrden: `OC-${key}`,
+    laboratorio: 'Lab',
+    fechaVenta: '2026-11-30',
+    nombrePaciente: 'Ana',
+    telefono: '3001112233',
+    tipoLente: 'Monofocal',
+    precio: '150.000',
+    casilla: '',
+    ...changes,
+  });
+  const blank = { numeroOrden: '', laboratorio: '', fechaVenta: '', nombrePaciente: '', telefono: '', tipoLente: '', precio: '', casilla: '' };
+
+  it('accepts complete rows without slot and ignores blank ones', () => {
+    expect(orderSheetIssues([row('1'), { key: '2', ...blank }, row('3')])).toEqual([]);
+  });
+
+  it('names the order, or the new row when it has no number, and every missing field', () => {
+    const issues = orderSheetIssues([
+      row('1', { fechaVenta: '', telefono: ' ' }),
+      { key: '2', ...blank, casilla: '4' },
+      row('3', { precio: '12.5' }),
+    ]);
+    expect(issues.map((issue) => issue.message)).toEqual([
+      'Orden OC-1: faltan la fecha de venta y el teléfono.',
+      'Fila nueva 2: faltan el número de orden, el laboratorio, la fecha de venta, el paciente, el teléfono, el tipo de lente y el precio.',
+      'Orden OC-3: el precio debe ser un entero en pesos.',
+    ]);
+    expect(issues[0].fields).toEqual(['fechaVenta', 'telefono']);
+  });
+
+  it('marks the repeated row, ignoring case and spaces', () => {
+    const issues = orderSheetIssues([row('1'), row('2', { numeroOrden: ' oc-1 ' }), row('3')], ['Oc-3']);
+    expect(issues.map(({ key, duplicate }) => [key, duplicate])).toEqual([['2', 'HOJA'], ['3', 'REGISTRADA']]);
+    expect(issues[0].message).toBe('Orden oc-1: ya la escribiste en esta hoja.');
+    expect(issues[1].message).toBe('Orden OC-3: ya está registrada en las órdenes de hoy.');
+  });
+});
 
 describe('panel access', () => {
   it('lands every role on its own modules', () => {

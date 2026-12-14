@@ -85,13 +85,17 @@
             @if (isToday()) {
               @for (row of drafts(); track row.key) {
                 <tr class="draft">
-                  <td><input aria-label="Orden" type="text" [value]="row.numeroOrden" (input)="updateDraft(row.key, 'numeroOrden', inputValue($event))" /></td>
-                  <td><input aria-label="Laboratorio" type="text" [value]="row.laboratorio" (input)="updateDraft(row.key, 'laboratorio', inputValue($event))" /></td>
-                  <td><input aria-label="Fecha de venta" type="date" [value]="row.fechaVenta" (input)="updateDraft(row.key, 'fechaVenta', inputValue($event))" /></td>
-                  <td><input aria-label="Paciente" type="text" [value]="row.nombrePaciente" (input)="updateDraft(row.key, 'nombrePaciente', inputValue($event))" /></td>
-                  <td><input aria-label="Teléfono" type="tel" [value]="row.telefono" (input)="updateDraft(row.key, 'telefono', inputValue($event))" /></td>
-                  <td><input aria-label="Tipo de lente" type="text" [value]="row.tipoLente" (input)="updateDraft(row.key, 'tipoLente', inputValue($event))" /></td>
-                  <td class="money"><input aria-label="Precio" type="text" inputmode="numeric" [value]="row.precio" (input)="updateMoney(row.key, 'precio', $event)" /></td>
+                  <td><input aria-label="Orden" type="text" [value]="row.numeroOrden" [attr.aria-invalid]="hasIssue(row.key, 'numeroOrden') || null" [attr.aria-describedby]="duplicateMessage(row.key) ? 'duplicada-' + row.key : null" (focus)="startNumber(row.key)" (blur)="endNumber()" (input)="updateDraft(row.key, 'numeroOrden', inputValue($event))" />
+                    @if (duplicateMessage(row.key); as message) {
+                      <span class="cell-error" [id]="'duplicada-' + row.key">{{ message }}</span>
+                    }
+                  </td>
+                  <td><input aria-label="Laboratorio" type="text" [value]="row.laboratorio" [attr.aria-invalid]="hasIssue(row.key, 'laboratorio') || null" (input)="updateDraft(row.key, 'laboratorio', inputValue($event))" /></td>
+                  <td><input aria-label="Fecha de venta" type="date" [value]="row.fechaVenta" [attr.aria-invalid]="hasIssue(row.key, 'fechaVenta') || null" (input)="updateDraft(row.key, 'fechaVenta', inputValue($event))" /></td>
+                  <td><input aria-label="Paciente" type="text" [value]="row.nombrePaciente" [attr.aria-invalid]="hasIssue(row.key, 'nombrePaciente') || null" (input)="updateDraft(row.key, 'nombrePaciente', inputValue($event))" /></td>
+                  <td><input aria-label="Teléfono" type="tel" [value]="row.telefono" [attr.aria-invalid]="hasIssue(row.key, 'telefono') || null" (input)="updateDraft(row.key, 'telefono', inputValue($event))" /></td>
+                  <td><input aria-label="Tipo de lente" type="text" [value]="row.tipoLente" [attr.aria-invalid]="hasIssue(row.key, 'tipoLente') || null" (input)="updateDraft(row.key, 'tipoLente', inputValue($event))" /></td>
+                  <td class="money"><input aria-label="Precio" type="text" inputmode="numeric" [value]="row.precio" [attr.aria-invalid]="hasIssue(row.key, 'precio') || null" (input)="updateMoney(row.key, 'precio', $event)" /></td>
                   <td><input aria-label="Casilla" type="text" class="casilla" list="casillas-vendedores" [value]="row.casilla" (input)="updateDraft(row.key, 'casilla', inputValue($event))" /></td>
                   <td class="draft-status">Al finalizar: lista</td>
                 </tr>
@@ -111,6 +115,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
             Agregar fila
           </button>
+          <p class="sheet-error" role="alert">{{ sheetError() }}</p>
           <button type="button" class="finish" (click)="askToFinish()">Finalizar</button>
         </div>
       }

@@ -90,6 +90,34 @@ tr.draft td {
   margin-top: 1rem;
 }
 
+/* Junto al botón, en rojo: es lo que explica por qué «Finalizar» no avanza. */
+.sheet-actions .sheet-error {
+  flex: 1;
+  margin: 0;
+  color: var(--notice);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.orders-table tr.draft input {
+  /* El encabezado fijo no debe tapar el campo al enfocarlo. */
+  scroll-margin: 4.5rem 1rem 1rem;
+}
+
+.orders-table tr.draft input[aria-invalid='true'] {
+  background: #fff5f4;
+  border-color: var(--notice);
+}
+
+.cell-error {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--notice);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
 .finish {
   min-width: 10rem;
 }
