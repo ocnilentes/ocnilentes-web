@@ -172,13 +172,31 @@ export function createOrderPayload(
 
 export type OrderField = keyof OrderFormValue;
 
+/** Fila de la hoja que aún no se ha enviado. */
+export interface OrderSheetRow extends OrderFormValue {
+  key: string;
+  /** Fecha a medio escribir: el navegador la entrega vacía, pero la fila ya se empezó. */
+  fechaIncompleta?: boolean;
+}
+
 export interface OrderRowIssue {
   key: string;
-  /** Campos por corregir, en el orden de la hoja. */
+  /** Número de la fila en la hoja (columna «#»). */
+  row: number;
+  /** Campos por corregir. */
   fields: OrderField[];
   /** El número ya está en otra fila de la hoja o entre las órdenes registradas. */
   duplicate: 'HOJA' | 'REGISTRADA' | null;
   message: string;
+}
+
+export interface OrderSheetContext {
+  /** Fecha de hoy en Bogotá (yyyy-MM-dd): la venta no puede ser posterior. */
+  today: string;
+  /** Números ya guardados que se conocen. */
+  registered?: string[];
+  /** Número de la primera fila nueva en la hoja. */
+  firstRow?: number;
 }
 
 const REQUIRED_ORDER_FIELDS: [OrderField, string][] = [
@@ -191,29 +209,42 @@ const REQUIRED_ORDER_FIELDS: [OrderField, string][] = [
   ['precio', 'el precio'],
 ];
 
+const LIST = new Intl.ListFormat('es');
+
 /** Igual que Agendify: «oc-7» y « OC-7 » son la misma orden. */
 function orderNumberKey(numero: string): string {
   return numero.trim().toUpperCase();
 }
 
+/** Misma regla que Agendify: celular de Colombia (10 dígitos, empieza por 3) o de 11 a 13 con indicativo. */
+export function validOrderPhone(phone: string): boolean {
+  const raw = phone.trim().toLowerCase();
+  if (raw.includes('lid') || raw.includes('bsuid') || raw.startsWith('rs.')) {
+    return false;
+  }
+  const digits = raw.replace(/\D/g, '');
+  return /^3\d{9}$/.test(digits) || (digits.length >= 11 && digits.length <= 13);
+}
+
+/** ¿La fila tiene algo escrito? */
+export function startedRow(row: OrderSheetRow): boolean {
+  return !!row.fechaIncompleta || !blankDraft(row);
+}
+
 /**
  * Lo que falta corregir en la hoja, fila por fila (las vacías se ignoran). De un número repetido se
- * marca la segunda fila, que es la que sobra. `registered`: números ya guardados que se conocen.
+ * marca la segunda fila, que es la que sobra.
  */
-export function orderSheetIssues(
-  rows: (OrderFormValue & { key: string })[],
-  registered: string[] = [],
-): OrderRowIssue[] {
-  const saved = new Set(registered.map(orderNumberKey));
+export function orderSheetIssues(rows: OrderSheetRow[], context: OrderSheetContext): OrderRowIssue[] {
+  const saved = new Set((context.registered ?? []).map(orderNumberKey));
   const seen = new Set<string>();
   const issues: OrderRowIssue[] = [];
   rows.forEach((row, index) => {
-    if (blankDraft(row)) {
+    if (!startedRow(row)) {
       return;
     }
     const numero = orderNumberKey(row.numeroOrden);
-    const missing = REQUIRED_ORDER_FIELDS.filter(([field]) => !row[field].trim());
-    const fields = missing.map(([field]) => field);
+    const fields: OrderField[] = [];
     const problems: string[] = [];
 
     let duplicate: OrderRowIssue['duplicate'] = null;
@@ -222,23 +253,46 @@ export function orderSheetIssues(
       seen.add(numero);
     }
     if (duplicate) {
-      fields.unshift('numeroOrden');
+      fields.push('numeroOrden');
       problems.push(duplicate === 'HOJA' ? 'ya la escribiste en esta hoja' : 'ya está registrada en las órdenes de hoy');
     }
+    const missing = REQUIRED_ORDER_FIELDS.filter(([field]) => !row[field].trim());
     if (missing.length > 0) {
-      const names = new Intl.ListFormat('es').format(missing.map(([, name]) => name));
-      problems.push(`${missing.length === 1 ? 'falta' : 'faltan'} ${names}`);
+      fields.push(...missing.map(([field]) => field));
+      problems.push(`${missing.length === 1 ? 'falta' : 'faltan'} ${LIST.format(missing.map(([, name]) => name))}`);
+    }
+    if (row.fechaVenta > context.today) {
+      fields.push('fechaVenta');
+      problems.push('la fecha de venta no puede ser futura');
+    }
+    if (row.telefono.trim() && !validOrderPhone(row.telefono)) {
+      fields.push('telefono');
+      problems.push('el teléfono debe ser un celular de 10 dígitos que empiece por 3, o llevar el indicativo del país');
     }
     if (row.precio.trim() && parseCop(row.precio) === null) {
       fields.push('precio');
       problems.push('el precio debe ser un entero en pesos');
     }
     if (fields.length > 0) {
-      const name = numero ? `Orden ${row.numeroOrden.trim()}` : `Fila nueva ${index + 1}`;
-      issues.push({ key: row.key, fields, duplicate, message: `${name}: ${problems.join('; ')}.` });
+      const number = (context.firstRow ?? 1) + index;
+      const name = numero ? `Fila ${number} (orden ${row.numeroOrden.trim()})` : `Fila ${number}`;
+      issues.push({ key: row.key, row: number, fields, duplicate, message: `${name}: ${problems.join('; ')}.` });
     }
   });
   return issues;
+}
+
+/** El primer problema completo y, de los demás, solo en qué filas están. */
+export function orderIssuesSummary(issues: OrderRowIssue[]): string {
+  const [first, ...rest] = issues;
+  if (!first) {
+    return '';
+  }
+  if (rest.length === 0) {
+    return first.message;
+  }
+  const rows = LIST.format(rest.map((issue) => String(issue.row)));
+  return `${first.message} También revisa ${rest.length === 1 ? 'la fila' : 'las filas'} ${rows}.`;
 }
 
 export function ordersForDay(orders: LabOrder[], fecha: string, query = ''): LabOrder[] {

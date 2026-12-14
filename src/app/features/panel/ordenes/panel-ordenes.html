@@ -46,6 +46,7 @@
         <table class="data-table orders-table">
           <thead>
             <tr>
+              <th scope="col" class="row-number"><abbr title="Número de fila">#</abbr></th>
               <th scope="col">Orden</th>
               <th scope="col">Laboratorio</th>
               <th scope="col">Fecha de venta</th>
@@ -60,6 +61,7 @@
           <tbody>
             @for (orden of visibleOrders(); track orden.id) {
               <tr [class.is-delivered]="orden.estado === 'ENTREGADA'">
+                <td class="row-number">{{ savedRowNumber(orden.id) }}</td>
                 <td class="numero">{{ orden.numeroOrden }}</td>
                 <td>{{ orden.laboratorio }}</td>
                 <td>{{ formatIsoDate(orden.fechaVenta) }}</td>
@@ -80,18 +82,19 @@
               </tr>
             }
             @if (query() && visibleOrders().length === 0) {
-              <tr><td colspan="9" class="empty-row">{{ ORDER_ABSENT_MESSAGE }}</td></tr>
+              <tr><td colspan="10" class="empty-row">{{ ORDER_ABSENT_MESSAGE }}</td></tr>
             }
             @if (isToday()) {
               @for (row of drafts(); track row.key) {
                 <tr class="draft">
+                  <td class="row-number" [class.has-issue]="rowHasIssue(row.key)">{{ draftRowNumber($index) }}</td>
                   <td><input aria-label="Orden" type="text" [value]="row.numeroOrden" [attr.aria-invalid]="hasIssue(row.key, 'numeroOrden') || null" [attr.aria-describedby]="duplicateMessage(row.key) ? 'duplicada-' + row.key : null" (focus)="startNumber(row.key)" (blur)="endNumber()" (input)="updateDraft(row.key, 'numeroOrden', inputValue($event))" />
                     @if (duplicateMessage(row.key); as message) {
                       <span class="cell-error" [id]="'duplicada-' + row.key">{{ message }}</span>
                     }
                   </td>
                   <td><input aria-label="Laboratorio" type="text" [value]="row.laboratorio" [attr.aria-invalid]="hasIssue(row.key, 'laboratorio') || null" (input)="updateDraft(row.key, 'laboratorio', inputValue($event))" /></td>
-                  <td><input aria-label="Fecha de venta" type="date" [value]="row.fechaVenta" [attr.aria-invalid]="hasIssue(row.key, 'fechaVenta') || null" (input)="updateDraft(row.key, 'fechaVenta', inputValue($event))" /></td>
+                  <td><input aria-label="Fecha de venta" type="date" [value]="row.fechaVenta" [attr.aria-invalid]="hasIssue(row.key, 'fechaVenta') || null" (keyup)="checkDate(row.key, $event)" (blur)="checkDate(row.key, $event)" (input)="updateDraft(row.key, 'fechaVenta', inputValue($event))" /></td>
                   <td><input aria-label="Paciente" type="text" [value]="row.nombrePaciente" [attr.aria-invalid]="hasIssue(row.key, 'nombrePaciente') || null" (input)="updateDraft(row.key, 'nombrePaciente', inputValue($event))" /></td>
                   <td><input aria-label="Teléfono" type="tel" [value]="row.telefono" [attr.aria-invalid]="hasIssue(row.key, 'telefono') || null" (input)="updateDraft(row.key, 'telefono', inputValue($event))" /></td>
                   <td><input aria-label="Tipo de lente" type="text" [value]="row.tipoLente" [attr.aria-invalid]="hasIssue(row.key, 'tipoLente') || null" (input)="updateDraft(row.key, 'tipoLente', inputValue($event))" /></td>
@@ -116,7 +119,7 @@
             Agregar fila
           </button>
           <p class="sheet-error" role="alert">{{ sheetError() }}</p>
-          <button type="button" class="finish" (click)="askToFinish()">Finalizar</button>
+          <button type="button" class="finish" [attr.aria-disabled]="canFinish() ? null : true" (click)="askToFinish()">Finalizar</button>
         </div>
       }
     }
