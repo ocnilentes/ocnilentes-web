@@ -7,8 +7,14 @@ import {
   bogotaToday,
   createOrderPayload,
   formatMiles,
+  orderIssuesSummary,
+  orderSheetIssues,
   ordersForDay,
+  type OrderField,
   type OrderFormValue,
+  type OrderRowIssue,
+  type OrderSheetRow,
+  startedRow,
 } from '../../../panel/panel-access';
 import { apiErrorCode, apiErrorMessage, serverUnavailable } from '../../../panel/auth.interceptor';
 import {
@@ -64,6 +70,48 @@ export class PanelOrdenes {
   protected readonly query = signal('');
   protected readonly saved = signal<LabOrder[]>([]);
   protected readonly drafts = signal<DraftRow[]>(initialDrafts());
+  /** Filas que ya pasaron por «Finalizar»: desde ahí se marca lo que les falta mientras se corrige. */
+  private readonly reviewed = signal<ReadonlySet<string>>(new Set());
+  /** Fila cuyo número se está escribiendo: aún no se compara, «OC-1» puede ir camino a «OC-12». */
+  private readonly typingNumber = signal<string | null>(null);
+  private readonly emptySheet = signal(false);
+  /** Filas con la fecha a medio escribir (`validity.badInput`). */
+  private readonly partialDates = signal<ReadonlySet<string>>(new Set());
+  /** Órdenes guardadas del día, sin el filtro de búsqueda: buscar no debe cambiar los números de fila. */
+  private readonly dayOrders = computed(() => ordersForDay(this.saved(), this.fecha()));
+  private readonly savedRowNumbers = computed(
+    () => new Map(this.dayOrders().map((orden, index) => [orden.id, index + 1])),
+  );
+  private readonly sheetRows = computed<OrderSheetRow[]>(() => {
+    const partial = this.partialDates();
+    return this.drafts().map((row) => ({ ...row, fechaIncompleta: !row.fechaVenta && partial.has(row.key) }));
+  });
+  /** Números ya guardados hoy. Los de ejemplo y los que quedaron solo en este equipo no cuentan. */
+  private readonly registeredNumbers = computed(() =>
+    this.example()
+      ? []
+      : this.saved()
+          .filter((orden) => !orden.id.startsWith('local-'))
+          .map((orden) => orden.numeroOrden),
+  );
+  /** Repetidas: se avisan apenas se sale del campo. Lo que falta: solo después de «Finalizar». */
+  protected readonly issues = computed<OrderRowIssue[]>(() => {
+    const reviewed = this.reviewed();
+    const typing = this.typingNumber();
+    const rows = this.sheetRows().map((row) =>
+      row.key === typing && !reviewed.has(row.key) ? { ...row, numeroOrden: '' } : row,
+    );
+    return this.check(rows).filter((issue) => issue.duplicate !== null || reviewed.has(issue.key));
+  });
+  /** «Finalizar» se ve gris mientras sea false, pero se puede pulsar: el clic explica qué falta. */
+  protected readonly canFinish = computed(() => {
+    const rows = this.sheetRows();
+    return rows.some(startedRow) && this.check(rows).length === 0;
+  });
+  /** Aviso junto a «Finalizar». */
+  protected readonly sheetError = computed(() =>
+    this.emptySheet() ? 'Agrega al menos una orden del día.' : orderIssuesSummary(this.issues()),
+  );
   private pending: { payload: CreateOrderRequest; estado: OrderStatus }[] = [];
 
   protected readonly isToday = computed(() => this.fecha() === this.today);
@@ -111,7 +159,77 @@ export class PanelOrdenes {
 
   /** Como en Excel: al escribir en la última fila aparece otra vacía debajo. */
   protected updateDraft(key: string, field: keyof OrderFormValue, value: string): void {
+    this.emptySheet.set(false);
     this.drafts.update((rows) => withTrailingBlank(rows.map((row) => (row.key === key ? { ...row, [field]: value } : row))));
+  }
+
+  /** Numeración continua: las filas nuevas siguen a las órdenes ya guardadas del día. */
+  protected savedRowNumber(id: string): number | undefined {
+    return this.savedRowNumbers().get(id);
+  }
+
+  protected draftRowNumber(index: number): number {
+    return this.dayOrders().length + index + 1;
+  }
+
+  protected rowHasIssue(key: string): boolean {
+    return this.issues().some((issue) => issue.key === key);
+  }
+
+  /** Una fecha incompleta no dispara `input`: se revisa al teclear y al salir del campo. */
+  protected checkDate(key: string, event: Event): void {
+    const incomplete = (event.target as HTMLInputElement).validity.badInput;
+    if (incomplete === this.partialDates().has(key)) {
+      return;
+    }
+    this.partialDates.update((keys) => {
+      const next = new Set(keys);
+      if (incomplete) {
+        next.add(key);
+      } else {
+        next.delete(key);
+      }
+      return next;
+    });
+    if (incomplete) {
+      this.emptySheet.set(false);
+    }
+  }
+
+  private check(rows: OrderSheetRow[]): OrderRowIssue[] {
+    return orderSheetIssues(rows, {
+      today: this.today,
+      registered: this.registeredNumbers(),
+      firstRow: this.draftRowNumber(0),
+    });
+  }
+
+  protected startNumber(key: string): void {
+    this.typingNumber.set(key);
+  }
+
+  protected endNumber(): void {
+    this.typingNumber.set(null);
+  }
+
+  protected hasIssue(key: string, field: OrderField): boolean {
+    const issue = this.issues().find((item) => item.key === key);
+    if (!issue?.fields.includes(field)) {
+      return false;
+    }
+    // Sin «Finalizar» de por medio solo se marca el número repetido, no lo que falta por llenar.
+    return this.reviewed().has(key) || field === 'numeroOrden';
+  }
+
+  protected duplicateMessage(key: string): string {
+    switch (this.issues().find((item) => item.key === key)?.duplicate) {
+      case 'HOJA':
+        return 'Ya la escribiste';
+      case 'REGISTRADA':
+        return 'Ya está registrada';
+      default:
+        return '';
+    }
   }
 
   protected updateMoney(key: string, field: 'precio', event: Event): void {
@@ -199,9 +317,14 @@ export class PanelOrdenes {
   }
 
   protected askToFinish(): void {
-    const filled = this.drafts().filter((row) => !blankDraft(row));
+    const filled = this.sheetRows().filter(startedRow);
     if (filled.length === 0) {
-      this.errorMessage.set('Agrega al menos una orden del día.');
+      this.emptySheet.set(true);
+      return;
+    }
+    this.reviewed.set(new Set(filled.map((row) => row.key)));
+    if (this.issues().length > 0) {
+      this.focusFirstIssue();
       return;
     }
     const payloads: { payload: CreateOrderRequest; estado: OrderStatus }[] = [];
@@ -218,6 +341,13 @@ export class PanelOrdenes {
     this.modalError.set('');
     this.savedLocally.set(false);
     this.modal.set('confirm');
+  }
+
+  private focusFirstIssue(): void {
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLInputElement>('tr.draft input[aria-invalid="true"]')?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected keepEditing(): void {

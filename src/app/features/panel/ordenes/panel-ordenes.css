@@ -90,8 +90,77 @@ tr.draft td {
   margin-top: 1rem;
 }
 
+/* Junto al botón, en rojo: es lo que explica por qué «Finalizar» no avanza. */
+.sheet-actions .sheet-error {
+  flex: 1;
+  margin: 0;
+  color: var(--notice);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.orders-table tr.draft input {
+  /* El encabezado y la columna «#», que son fijos, no deben tapar el campo al enfocarlo. */
+  scroll-margin: 4.5rem 1rem 1rem 4.5rem;
+}
+
+.orders-table tr.draft input[aria-invalid='true'] {
+  background: #fff5f4;
+  border-color: var(--notice);
+}
+
+/* Número de fila: fijo a la izquierda para verlo también al corregir las últimas columnas. */
+.orders-table .row-number {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 3rem;
+  min-width: 3rem;
+  color: var(--muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  background: var(--surface);
+}
+
+.orders-table th.row-number {
+  z-index: 2;
+  background: var(--field);
+}
+
+.row-number abbr {
+  text-decoration: none;
+}
+
+.orders-table tr.draft .row-number {
+  background: #fbfdff;
+}
+
+.orders-table tr.draft .row-number.has-issue {
+  color: var(--notice);
+  font-weight: 800;
+  background: #fff5f4;
+}
+
+.cell-error {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--notice);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
 .finish {
   min-width: 10rem;
+}
+
+/* Gris pero pulsable (aria-disabled, no disabled): el clic explica qué falta. */
+.finish[aria-disabled='true'],
+.finish[aria-disabled='true']:hover {
+  color: #5b6478;
+  background: #dde2ec;
+  box-shadow: none;
 }
 
 /* Elegir el vendedor al entregar. */
@@ -110,4 +179,13 @@ tr.draft td {
 
 .deliver-seller select[aria-invalid='true'] {
   border-color: var(--notice);
+}
+
+/* En celular el aviso va completo encima de los botones. */
+@media (max-width: 48rem) {
+  .sheet-actions .sheet-error:not(:empty) {
+    flex: 0 0 100%;
+    order: -1;
+    text-align: left;
+  }
 }

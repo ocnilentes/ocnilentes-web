@@ -9,12 +9,84 @@ import {
   canOpen,
   createOrderPayload,
   formatMiles,
+  orderIssuesSummary,
+  orderSheetIssues,
   modulesFor,
   ordersForDay,
   pastOrderDays,
   type OrderFormValue,
+  validOrderPhone,
 } from './panel-access';
 import { DEMO_PAST_ORDERS } from './demo-orders';
+
+describe('orderSheetIssues', () => {
+  const row = (key: string, changes: Partial<OrderFormValue> = {}) => ({
+    key,
+    numeroOrden: `OC-${key}`,
+    laboratorio: 'Lab',
+    fechaVenta: '2026-11-30',
+    nombrePaciente: 'Ana',
+    telefono: '3001112233',
+    tipoLente: 'Monofocal',
+    precio: '150.000',
+    casilla: '',
+    ...changes,
+  });
+  const blank = { numeroOrden: '', laboratorio: '', fechaVenta: '', nombrePaciente: '', telefono: '', tipoLente: '', precio: '', casilla: '' };
+
+  const today = '2026-12-14';
+
+  it('accepts complete rows without slot, sold today, and ignores blank ones', () => {
+    expect(orderSheetIssues([row('1', { fechaVenta: today }), { key: '2', ...blank }, row('3')], { today })).toEqual([]);
+  });
+
+  it('names the row number, the order and every missing field', () => {
+    const issues = orderSheetIssues(
+      [row('1', { fechaVenta: '', telefono: ' ' }), { key: '2', ...blank, casilla: '4' }, { key: '3', ...blank, fechaIncompleta: true }],
+      { today, firstRow: 9 },
+    );
+    const todo = 'el número de orden, el laboratorio, la fecha de venta, el paciente, el teléfono, el tipo de lente y el precio';
+    expect(issues.map((issue) => issue.message)).toEqual([
+      'Fila 9 (orden OC-1): faltan la fecha de venta y el teléfono.',
+      `Fila 10: faltan ${todo}.`,
+      `Fila 11: faltan ${todo}.`,
+    ]);
+    expect(issues[0].fields).toEqual(['fechaVenta', 'telefono']);
+    expect(orderIssuesSummary(issues)).toBe(
+      'Fila 9 (orden OC-1): faltan la fecha de venta y el teléfono. También revisa las filas 10 y 11.',
+    );
+    expect(orderIssuesSummary(issues.slice(0, 2))).toContain('También revisa la fila 10.');
+    expect(orderIssuesSummary([])).toBe('');
+  });
+
+  it('rejects future sales, invalid phones and prices that are not whole pesos', () => {
+    const issues = orderSheetIssues(
+      [row('1', { fechaVenta: '2026-12-15' }), row('2', { telefono: '6012345678' }), row('3', { precio: '12.5' })],
+      { today },
+    );
+    expect(issues.map((issue) => issue.fields)).toEqual([['fechaVenta'], ['telefono'], ['precio']]);
+    expect(issues[0].message).toBe('Fila 1 (orden OC-1): la fecha de venta no puede ser futura.');
+  });
+
+  it('accepts the same phones as Agendify', () => {
+    for (const phone of ['3001112233', '300 111-2233', '+57 300 111 2233', '+1 305 555 0123', '+593 99 555 0123']) {
+      expect(validOrderPhone(phone), phone).toBe(true);
+    }
+    for (const phone of ['', '300111223', '6012345678', '12345678901234', 'lid 3001112233']) {
+      expect(validOrderPhone(phone), phone).toBe(false);
+    }
+  });
+
+  it('marks the repeated row, ignoring case and spaces', () => {
+    const issues = orderSheetIssues([row('1'), row('2', { numeroOrden: ' oc-1 ' }), row('3')], {
+      today,
+      registered: ['Oc-3'],
+    });
+    expect(issues.map(({ key, duplicate }) => [key, duplicate])).toEqual([['2', 'HOJA'], ['3', 'REGISTRADA']]);
+    expect(issues[0].message).toBe('Fila 2 (orden oc-1): ya la escribiste en esta hoja.');
+    expect(issues[1].message).toBe('Fila 3 (orden OC-3): ya está registrada en las órdenes de hoy.');
+  });
+});
 
 describe('panel access', () => {
   it('lands every role on its own modules', () => {

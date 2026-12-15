@@ -226,6 +226,136 @@ describe('PanelOrdenes · paso a entregada', () => {
       expect(dialog()?.textContent).toContain('recibirán el WhatsApp el lunes 7 de diciembre a las 8:00 a. m.');
     });
 
+    function sheet() {
+      const context = setup();
+      const { fixture } = context;
+      const root = fixture.nativeElement as HTMLElement;
+      const field = (index: number, label: string) =>
+        root.querySelectorAll<HTMLInputElement>(`tr.draft input[aria-label="${label}"]`)[index];
+      const write = (index: number, label: string, value: string) => {
+        const input = field(index, label);
+        input.focus();
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        input.blur();
+        fixture.detectChanges();
+      };
+      const fillRow = (index: number, numero: string) => {
+        write(index, 'Orden', numero);
+        write(index, 'Laboratorio', 'Lab');
+        write(index, 'Fecha de venta', bogotaToday());
+        write(index, 'Paciente', 'Ana Pérez');
+        write(index, 'Teléfono', '3001112233');
+        write(index, 'Tipo de lente', 'Monofocal');
+        write(index, 'Precio', '3000');
+      };
+      const finish = () => {
+        root.querySelector<HTMLButtonElement>('.sheet-actions .finish')!.click();
+        fixture.detectChanges();
+      };
+      const sheetError = () => root.querySelector('.sheet-error')?.textContent?.trim();
+      const invalid = () =>
+        Array.from(root.querySelectorAll('tr.draft [aria-invalid="true"]')).map((i) => i.getAttribute('aria-label'));
+      return { ...context, root, field, write, fillRow, finish, sheetError, invalid };
+    }
+
+    it('says next to "Finalizar" what is missing, focuses it and clears it once fixed', async () => {
+      const { fixture, dialog, field, write, fillRow, finish, sheetError, invalid } = sheet();
+      finish();
+      expect(sheetError()).toBe('Agrega al menos una orden del día.');
+
+      fillRow(0, 'OC-1');
+      write(0, 'Fecha de venta', '');
+      expect(sheetError()).toBe('');
+      finish();
+      await fixture.whenStable();
+      expect(dialog()).toBeNull();
+      expect(sheetError()).toBe('Fila 2 (orden OC-1): falta la fecha de venta.');
+      expect(invalid()).toEqual(['Fecha de venta']);
+      expect(document.activeElement).toBe(field(0, 'Fecha de venta'));
+
+      write(0, 'Fecha de venta', bogotaToday());
+      expect(sheetError()).toBe('');
+      expect(invalid()).toEqual([]);
+      finish();
+      expect(dialog()?.textContent).toContain('¿Finalizar las órdenes de hoy?');
+    });
+
+    it('looks disabled until every started row is complete, but still answers the click', () => {
+      const { root, dialog, write, fillRow, finish, sheetError } = sheet();
+      const button = () => root.querySelector<HTMLButtonElement>('.finish')!;
+      const gray = () => button().getAttribute('aria-disabled') === 'true';
+      expect(gray()).toBe(true);
+      expect(button().disabled).toBe(false);
+
+      fillRow(0, 'OC-1');
+      expect(gray()).toBe(false);
+      write(1, 'Paciente', 'Luis');
+      expect(gray()).toBe(true);
+      expect(sheetError()).toBe('');
+      finish();
+      expect(dialog()).toBeNull();
+      expect(sheetError()).toContain('Fila 3: faltan el número de orden');
+      write(1, 'Paciente', '');
+      expect(gray()).toBe(false);
+
+      write(0, 'Teléfono', '123');
+      expect(gray()).toBe(true);
+      write(0, 'Teléfono', '3001112233');
+      finish();
+      expect(dialog()).not.toBeNull();
+    });
+
+    it('treats a half-typed date as a started row', () => {
+      const { fixture, root, field, finish, sheetError } = sheet();
+      const date = field(0, 'Fecha de venta');
+      Object.defineProperty(date, 'validity', { configurable: true, value: { badInput: true } });
+      date.dispatchEvent(new Event('keyup'));
+      fixture.detectChanges();
+      finish();
+      expect(sheetError()).toContain('Fila 2: faltan');
+      expect(root.querySelector('.row-number.has-issue')?.textContent).toBe('2');
+    });
+
+    it('numbers new rows after the saved ones and keeps the numbers while searching', () => {
+      const { fixture, root } = sheet();
+      const numbers = () => Array.from(root.querySelectorAll('td.row-number')).map((td) => td.textContent);
+      expect(numbers()).toEqual(['1', '2', '3']);
+      const search = root.querySelector('input[type="search"]') as HTMLInputElement;
+      search.value = 'no-existe';
+      search.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(numbers()).toEqual(['2', '3']);
+    });
+
+    it('warns about a repeated order on leaving the field and blocks finishing', () => {
+      const { fixture, dialog, root, field, write, fillRow, finish, sheetError, invalid } = sheet();
+      fillRow(0, 'OC-1');
+      const second = field(1, 'Orden');
+      second.focus();
+      second.value = 'oc-1';
+      second.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(sheetError()).toBe('');
+      second.blur();
+      fixture.detectChanges();
+      expect(root.querySelector('.cell-error')?.textContent).toBe('Ya la escribiste');
+      expect(invalid()).toEqual(['Orden']);
+
+      fillRow(1, 'oc-1');
+      finish();
+      expect(dialog()).toBeNull();
+      expect(sheetError()).toBe('Fila 3 (orden oc-1): ya la escribiste en esta hoja.');
+
+      // OC-7 ya está guardada hoy.
+      write(1, 'Orden', 'OC-7');
+      expect(root.querySelector('.cell-error')?.textContent).toBe('Ya está registrada');
+      write(1, 'Orden', 'OC-2');
+      expect(root.querySelector('.cell-error')).toBeNull();
+      finish();
+      expect(dialog()).not.toBeNull();
+    });
+
     it('keeps "Agregar fila" next to "Finalizar" below the table and focuses the new row', async () => {
       const { fixture } = setup();
       const root = fixture.nativeElement as HTMLElement;

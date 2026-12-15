@@ -148,7 +148,7 @@ button,
   cursor: pointer;
 }
 
-button:not(:disabled):not(.ghost):not(.plain):not(.day-toggle):not([aria-pressed='false']):hover,
+button:not(:disabled):not(.ghost):not(.plain):not(.day-toggle):not([aria-pressed='false']):not([aria-disabled='true']):hover,
 .choices a:hover {
   background: var(--action-hover);
 }
