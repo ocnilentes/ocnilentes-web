@@ -1,0 +1,31 @@
+:host {
+  display: block;
+}
+
+.report-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.report-tabs a {
+  padding: 0.55rem 1.1rem;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+
+.report-tabs a:not(.is-active):hover {
+  background: var(--field);
+}
+
+.report-tabs a.is-active {
+  color: var(--action-text);
+  font-weight: 700;
+  background: var(--action);
+  border-color: var(--action);
+}
