@@ -53,11 +53,20 @@ export const routes: Routes = [
           import('./features/panel/vendedores/panel-vendedores').then((module) => module.PanelVendedores),
       },
       {
-        path: 'comisiones',
+        path: 'reportes',
         canActivate: [roleGuard],
-        loadComponent: () =>
-          import('./features/panel/comisiones/panel-comisiones').then((module) => module.PanelComisiones),
+        loadComponent: () => import('./features/panel/reportes/panel-reportes').then((module) => module.PanelReportes),
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'comisiones' },
+          {
+            path: 'comisiones',
+            loadComponent: () =>
+              import('./features/panel/comisiones/panel-comisiones').then((module) => module.PanelComisiones),
+          },
+        ],
       },
+      // Dirección anterior del reporte (enlaces guardados).
+      { path: 'comisiones', redirectTo: 'reportes/comisiones' },
     ],
   },
 ];

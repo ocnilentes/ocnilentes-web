@@ -1,0 +1,6 @@
+<nav class="report-tabs" aria-label="Reportes">
+  @for (report of reports(); track report.path) {
+    <a [routerLink]="'/panel/' + report.path" routerLinkActive="is-active" ariaCurrentWhenActive="page">{{ report.label }}</a>
+  }
+</nav>
+<router-outlet />

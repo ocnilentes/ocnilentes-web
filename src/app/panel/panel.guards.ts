@@ -39,7 +39,7 @@ export const roleGuard: CanActivateFn = (route) => {
   return router.createUrlTree(['/panel']);
 };
 
-const PANEL_PATHS: readonly PanelPath[] = ['citas', 'bloqueos', 'ordenes', 'usuarios', 'vendedores', 'comisiones'];
+const PANEL_PATHS: readonly PanelPath[] = ['citas', 'bloqueos', 'ordenes', 'usuarios', 'vendedores', 'reportes'];
 
 function isPanelPath(path: string | undefined): path is PanelPath {
   return (PANEL_PATHS as readonly string[]).includes(path ?? '');

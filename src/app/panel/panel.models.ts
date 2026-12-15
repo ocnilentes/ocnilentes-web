@@ -252,9 +252,18 @@ export interface CommissionReport {
   sinAsignar: SellerCommission | null;
 }
 
-export type PanelPath = 'citas' | 'bloqueos' | 'ordenes' | 'usuarios' | 'vendedores' | 'comisiones';
+export type PanelPath =
+  | 'citas'
+  | 'bloqueos'
+  | 'ordenes'
+  | 'usuarios'
+  | 'vendedores'
+  | 'reportes'
+  | 'reportes/comisiones';
 
 export interface PanelModule {
   path: PanelPath;
   label: string;
+  /** Sub-páginas del módulo (las pestañas de Reportes). */
+  children?: PanelModule[];
 }

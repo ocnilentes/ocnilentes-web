@@ -61,14 +61,19 @@ const BLOQUEOS: PanelModule = { path: 'bloqueos', label: 'Bloqueos' };
 const ORDENES: PanelModule = { path: 'ordenes', label: 'Órdenes' };
 const USUARIOS: PanelModule = { path: 'usuarios', label: 'Usuarios' };
 const VENDEDORES: PanelModule = { path: 'vendedores', label: 'Vendedores' };
-const COMISIONES: PanelModule = { path: 'comisiones', label: 'Comisiones' };
+/** Agrupa los reportes; cada uno es una pestaña. Un reporte nuevo es otra entrada en `children` y otra ruta hija. */
+const REPORTES: PanelModule = {
+  path: 'reportes',
+  label: 'Reportes',
+  children: [{ path: 'reportes/comisiones', label: 'Comisiones' }],
+};
 
 /** SUPER_ADMIN ve lo mismo que ADMIN. Un rol desconocido (`SIN_ACCESO`) no ve nada. */
 export function modulesFor(rol: PanelRole): PanelModule[] {
   switch (rol) {
     case 'SUPER_ADMIN':
     case 'ADMIN':
-      return [CITAS, BLOQUEOS, ORDENES, USUARIOS, VENDEDORES, COMISIONES];
+      return [CITAS, BLOQUEOS, ORDENES, USUARIOS, VENDEDORES, REPORTES];
     case 'DOCTOR':
     case 'RECEPCION':
       return [CITAS, BLOQUEOS];
@@ -80,7 +85,9 @@ export function modulesFor(rol: PanelRole): PanelModule[] {
 }
 
 export function canOpen(rol: PanelRole, path: PanelPath): boolean {
-  return modulesFor(rol).some((module) => module.path === path);
+  return modulesFor(rol).some(
+    (module) => module.path === path || module.children?.some((child) => child.path === path),
+  );
 }
 
 export function canEditAppointments(rol: PanelRole): boolean {
