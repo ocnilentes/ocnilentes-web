@@ -233,6 +233,60 @@ export function validOrderPhone(phone: string): boolean {
   return /^3\d{9}$/.test(digits) || (digits.length >= 11 && digits.length <= 13);
 }
 
+/**
+ * Teléfono sin espacios, puntos, guiones ni paréntesis («316 335-2694» → «3163352694»); conserva el «+»
+ * inicial. Así un número pegado dos veces se ve entero en vez de esconderse detrás de los espacios.
+ * Si tiene letras (un id de WhatsApp) se deja como está, sin los espacios de los lados.
+ */
+export function cleanPhone(raw: string): string {
+  const trimmed = raw.trim();
+  if (/[a-z]/i.test(trimmed)) {
+    return trimmed;
+  }
+  const digits = trimmed.replace(/\D/g, '');
+  return trimmed.startsWith('+') && digits ? `+${digits}` : digits;
+}
+
+function phoneProblem(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  const rule = 'un celular tiene 10 y empieza por 3, o lleva el indicativo del país';
+  if (digits.length === 10) {
+    return `el teléfono no empieza por 3: ${rule}`;
+  }
+  return `el teléfono tiene ${digits.length} ${digits.length === 1 ? 'dígito' : 'dígitos'}: ${rule}`;
+}
+
+/** «OC-0114» → letras «OC», separador «-», número «0114». */
+const ORDER_NUMBER_SHAPE = /^([A-Z]+)([^A-Z0-9]*)(\d+)$/;
+
+/**
+ * Si casi todos los números conocidos usan el mismo formato (letras y separador, p. ej. «OC-») y `numero`
+ * tiene las mismas letras con otro separador («OC.0114», «OC 0114», «OC0114»), devuelve cómo se vería en
+ * ese formato. Es solo una sugerencia: no bloquea Finalizar.
+ */
+export function orderNumberSuggestion(numero: string, known: string[]): string | null {
+  const shape = ORDER_NUMBER_SHAPE.exec(numero.trim().toUpperCase());
+  if (!shape) {
+    return null;
+  }
+  const [, letters, separator, digits] = shape;
+  const counts = new Map<string, number>();
+  let total = 0;
+  for (const other of known) {
+    const match = ORDER_NUMBER_SHAPE.exec(other.trim().toUpperCase());
+    if (match && match[1] === letters) {
+      counts.set(match[2], (counts.get(match[2]) ?? 0) + 1);
+      total += 1;
+    }
+  }
+  const [common, times] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
+  // Al menos dos que coincidan y más de la mitad: con una sola orden no hay costumbre que seguir.
+  if (times < 2 || times * 2 <= total || common === separator) {
+    return null;
+  }
+  return `${letters}${common}${digits}`;
+}
+
 /** ¿La fila tiene algo escrito? */
 export function startedRow(row: OrderSheetRow): boolean {
   return !!row.fechaIncompleta || !blankDraft(row);
@@ -274,7 +328,7 @@ export function orderSheetIssues(rows: OrderSheetRow[], context: OrderSheetConte
     }
     if (row.telefono.trim() && !validOrderPhone(row.telefono)) {
       fields.push('telefono');
-      problems.push('el teléfono debe ser un celular de 10 dígitos que empiece por 3, o llevar el indicativo del país');
+      problems.push(phoneProblem(row.telefono));
     }
     if (row.precio.trim() && parseCop(row.precio) === null) {
       fields.push('precio');

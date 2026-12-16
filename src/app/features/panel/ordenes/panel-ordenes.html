@@ -91,16 +91,25 @@
                   <td><input aria-label="Orden" type="text" [value]="row.numeroOrden" [attr.aria-invalid]="hasIssue(row.key, 'numeroOrden') || null" [attr.aria-describedby]="duplicateMessage(row.key) ? 'duplicada-' + row.key : null" (focus)="startNumber(row.key)" (blur)="endNumber()" (input)="updateDraft(row.key, 'numeroOrden', inputValue($event))" />
                     @if (duplicateMessage(row.key); as message) {
                       <span class="cell-error" [id]="'duplicada-' + row.key">{{ message }}</span>
+                    } @else if (numberSuggestion(row.key); as suggestion) {
+                      <button type="button" class="plain cell-hint" title="Las demás órdenes usan ese formato" (click)="applyNumberSuggestion(row.key, suggestion)">¿Quisiste decir {{ suggestion }}?</button>
                     }
                   </td>
                   <td><input aria-label="Laboratorio" type="text" [value]="row.laboratorio" [attr.aria-invalid]="hasIssue(row.key, 'laboratorio') || null" (input)="updateDraft(row.key, 'laboratorio', inputValue($event))" /></td>
                   <td><input aria-label="Fecha de venta" type="date" [value]="row.fechaVenta" [attr.aria-invalid]="hasIssue(row.key, 'fechaVenta') || null" (keyup)="checkDate(row.key, $event)" (blur)="checkDate(row.key, $event)" (input)="updateDraft(row.key, 'fechaVenta', inputValue($event))" /></td>
                   <td><input aria-label="Paciente" type="text" [value]="row.nombrePaciente" [attr.aria-invalid]="hasIssue(row.key, 'nombrePaciente') || null" (input)="updateDraft(row.key, 'nombrePaciente', inputValue($event))" /></td>
-                  <td><input aria-label="Teléfono" type="tel" [value]="row.telefono" [attr.aria-invalid]="hasIssue(row.key, 'telefono') || null" (input)="updateDraft(row.key, 'telefono', inputValue($event))" /></td>
+                  <td><input aria-label="Teléfono" type="tel" [value]="row.telefono" [attr.aria-invalid]="hasIssue(row.key, 'telefono') || null" (blur)="tidyPhone(row.key, $event)" (input)="updateDraft(row.key, 'telefono', inputValue($event))" /></td>
                   <td><input aria-label="Tipo de lente" type="text" [value]="row.tipoLente" [attr.aria-invalid]="hasIssue(row.key, 'tipoLente') || null" (input)="updateDraft(row.key, 'tipoLente', inputValue($event))" /></td>
                   <td class="money"><input aria-label="Precio" type="text" inputmode="numeric" [value]="row.precio" [attr.aria-invalid]="hasIssue(row.key, 'precio') || null" (input)="updateMoney(row.key, 'precio', $event)" /></td>
                   <td><input aria-label="Casilla" type="text" class="casilla" list="casillas-vendedores" [value]="row.casilla" (input)="updateDraft(row.key, 'casilla', inputValue($event))" /></td>
-                  <td class="draft-status">Al finalizar: lista</td>
+                  <td class="draft-status">
+                    <span>Al finalizar: lista</span>
+                    @if (canRemove(row, $index)) {
+                      <button type="button" class="plain remove-row" [attr.aria-label]="'Quitar la fila ' + draftRowNumber($index)" [title]="'Quitar la fila ' + draftRowNumber($index)" (click)="askToRemove(row, $index)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 10.5v5M13.5 10.5v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                      </button>
+                    }
+                  </td>
                 </tr>
               }
             }
@@ -183,6 +192,20 @@
       @if (modalError()) {
         <p class="notice" role="alert">{{ modalError() }}</p>
       }
+    </app-modal>
+  }
+  @case ('remove-row') {
+    <app-modal
+      [heading]="'¿Quitar la fila ' + (removeTarget()?.row ?? '') + '?'"
+      confirmLabel="Quitar"
+      cancelLabel="Cancelar"
+      (confirmed)="confirmRemove()"
+      (cancelled)="cancelRemove()"
+    >
+      <p>
+        Se borra lo que escribiste en ella{{ removeTarget()?.numero ? ' (orden ' + removeTarget()?.numero + ')' : '' }}.
+        Las órdenes ya guardadas no cambian.
+      </p>
     </app-modal>
   }
   @case ('deliver-error') {

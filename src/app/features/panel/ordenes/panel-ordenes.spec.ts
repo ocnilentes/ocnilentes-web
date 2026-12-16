@@ -356,6 +356,76 @@ describe('PanelOrdenes · paso a entregada', () => {
       expect(dialog()).not.toBeNull();
     });
 
+    it('cleans the phone on leaving it so a number pasted twice shows whole', () => {
+      const { field, write, fillRow, finish, sheetError } = sheet();
+      fillRow(0, 'OC-0093');
+      write(0, 'Teléfono', `3163352694${' '.repeat(300)}3163352694`);
+      expect(field(0, 'Teléfono').value).toBe('31633526943163352694');
+      finish();
+      expect(sheetError()).toBe(
+        'Fila 2 (orden OC-0093): el teléfono tiene 20 dígitos: un celular tiene 10 y empieza por 3, o lleva el indicativo del país.',
+      );
+      write(0, 'Teléfono', '316 335 2694');
+      expect(field(0, 'Teléfono').value).toBe('3163352694');
+      expect(sheetError()).toBe('');
+    });
+
+    it('suggests the usual order number format without blocking "Finalizar"', () => {
+      const { fixture, root, dialog, field, fillRow, finish } = sheet();
+      fillRow(0, 'OC-0112');
+      fillRow(1, 'OC-0113');
+      fillRow(2, 'OC.0114');
+      const hint = () => root.querySelector<HTMLButtonElement>('.cell-hint');
+      expect(hint()?.textContent?.trim()).toBe('¿Quisiste decir OC-0114?');
+      expect(root.querySelector('.finish')?.getAttribute('aria-disabled')).toBeNull();
+      hint()!.click();
+      fixture.detectChanges();
+      expect(field(2, 'Orden').value).toBe('OC-0114');
+      expect(hint()).toBeNull();
+      finish();
+      expect(dialog()?.textContent).toContain('¿Finalizar las órdenes de hoy?');
+    });
+
+    it('removes a blank row at once, asks before removing one with data and renumbers', async () => {
+      const { fixture, root, dialog, press, field, write, fillRow } = sheet();
+      const numbers = () => Array.from(root.querySelectorAll('tr.draft td.row-number')).map((td) => td.textContent);
+      const removeButtons = () => Array.from(root.querySelectorAll<HTMLButtonElement>('tr.draft .remove-row'));
+      // La última fila vacía, donde se sigue escribiendo, no se puede quitar.
+      expect(removeButtons().map((b) => b.getAttribute('aria-label'))).toEqual(['Quitar la fila 2']);
+
+      fillRow(0, 'OC-1');
+      fillRow(1, 'OC-2');
+      write(2, 'Paciente', 'Luis');
+      expect(numbers()).toEqual(['2', '3', '4', '5']);
+
+      removeButtons()[0].click();
+      fixture.detectChanges();
+      expect(dialog()?.textContent).toContain('¿Quitar la fila 2?');
+      expect(dialog()?.textContent).toContain('(orden OC-1)');
+      press('Cancelar');
+      expect(numbers()).toEqual(['2', '3', '4', '5']);
+
+      removeButtons()[0].click();
+      fixture.detectChanges();
+      press('Quitar');
+      await fixture.whenStable();
+      expect(numbers()).toEqual(['2', '3', '4']);
+      expect(field(0, 'Orden').value).toBe('OC-2');
+      expect(document.activeElement).toBe(field(0, 'Orden'));
+
+      write(1, 'Paciente', '');
+      removeButtons()[1].click();
+      fixture.detectChanges();
+      expect(dialog()).toBeNull();
+      expect(numbers()).toEqual(['2', '3']);
+
+      removeButtons()[0].click();
+      fixture.detectChanges();
+      press('Quitar');
+      expect(numbers()).toEqual(['2']);
+      expect(removeButtons()).toEqual([]);
+    });
+
     it('keeps "Agregar fila" next to "Finalizar" below the table and focuses the new row', async () => {
       const { fixture } = setup();
       const root = fixture.nativeElement as HTMLElement;

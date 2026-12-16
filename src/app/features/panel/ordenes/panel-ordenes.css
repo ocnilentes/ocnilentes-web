@@ -77,6 +77,53 @@ tr.draft td {
 .draft-status {
   color: var(--muted);
   font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.draft-status span {
+  vertical-align: middle;
+}
+
+.remove-row {
+  min-height: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-left: 0.5rem;
+  padding: 0;
+  color: var(--muted);
+  vertical-align: middle;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+}
+
+.remove-row svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.remove-row:hover,
+.remove-row:focus-visible {
+  color: var(--notice);
+  background: #fff5f4;
+  border-color: #f3c9c4;
+}
+
+/* Sugerencia de formato del número de orden: no es un error, se pulsa para aplicarla. */
+.cell-hint {
+  min-height: 0;
+  display: block;
+  margin-top: 0.2rem;
+  padding: 0;
+  color: var(--action);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  background: none;
+  border: 0;
 }
 
 .empty-row {
