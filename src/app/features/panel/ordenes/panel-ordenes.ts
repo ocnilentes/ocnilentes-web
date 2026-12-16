@@ -5,9 +5,11 @@ import { demoOrders } from '../../../panel/demo-orders';
 import {
   blankDraft,
   bogotaToday,
+  cleanPhone,
   createOrderPayload,
   formatMiles,
   orderIssuesSummary,
+  orderNumberSuggestion,
   orderSheetIssues,
   ordersForDay,
   type OrderField,
@@ -57,7 +59,11 @@ export class PanelOrdenes {
   protected readonly example = signal(false);
   protected readonly errorMessage = signal('');
   protected readonly modalError = signal('');
-  protected readonly modal = signal<'closed' | 'confirm' | 'done' | 'deliver' | 'deliver-error'>('closed');
+  protected readonly modal = signal<'closed' | 'confirm' | 'done' | 'deliver' | 'deliver-error' | 'remove-row'>(
+    'closed',
+  );
+  /** Fila con datos que se va a quitar, esperando confirmación. */
+  protected readonly removeTarget = signal<{ key: string; row: number; numero: string } | null>(null);
   protected readonly deliverTarget = signal<LabOrder | null>(null);
   /** Vendedores activos: al entregar se elige de quién es la comisión (su casilla). */
   protected readonly sellers = signal<Seller[]>([]);
@@ -102,6 +108,27 @@ export class PanelOrdenes {
       row.key === typing && !reviewed.has(row.key) ? { ...row, numeroOrden: '' } : row,
     );
     return this.check(rows).filter((issue) => issue.duplicate !== null || reviewed.has(issue.key));
+  });
+  /**
+   * Número de orden con otro separador que el resto («OC.0114» cuando las demás son «OC-…»). Solo se
+   * sugiere: puede haber números válidos con otro formato.
+   */
+  private readonly numberSuggestions = computed(() => {
+    const typing = this.typingNumber();
+    const rows = this.drafts();
+    const saved = this.dayOrders().map((orden) => orden.numeroOrden);
+    const suggestions = new Map<string, string>();
+    for (const row of rows) {
+      if (row.key === typing || !row.numeroOrden.trim()) {
+        continue;
+      }
+      const others = [...saved, ...rows.filter((other) => other.key !== row.key).map((other) => other.numeroOrden)];
+      const suggestion = orderNumberSuggestion(row.numeroOrden, others);
+      if (suggestion) {
+        suggestions.set(row.key, suggestion);
+      }
+    }
+    return suggestions;
   });
   /** «Finalizar» se ve gris mientras sea false, pero se puede pulsar: el clic explica qué falta. */
   protected readonly canFinish = computed(() => {
@@ -230,6 +257,76 @@ export class PanelOrdenes {
       default:
         return '';
     }
+  }
+
+  /** La sugerencia solo se muestra si el número no tiene ya un error (p. ej. repetido). */
+  protected numberSuggestion(key: string): string | null {
+    return this.duplicateMessage(key) ? null : (this.numberSuggestions().get(key) ?? null);
+  }
+
+  protected applyNumberSuggestion(key: string, value: string): void {
+    this.updateDraft(key, 'numeroOrden', value);
+  }
+
+  /** Al salir del teléfono se quitan espacios y signos: un número pegado dos veces queda a la vista. */
+  protected tidyPhone(key: string, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const clean = cleanPhone(input.value);
+    if (clean === input.value) {
+      return;
+    }
+    input.value = clean;
+    this.updateDraft(key, 'telefono', clean);
+  }
+
+  /** La última fila vacía es donde se sigue escribiendo: esa no se quita. */
+  protected canRemove(row: DraftRow, index: number): boolean {
+    return !(blankDraft(row) && !this.partialDates().has(row.key) && index === this.drafts().length - 1);
+  }
+
+  /** Una fila vacía se quita sin preguntar; una con datos pide confirmación. */
+  protected askToRemove(row: DraftRow, index: number): void {
+    if (blankDraft(row) && !this.partialDates().has(row.key)) {
+      this.removeRow(row.key);
+      return;
+    }
+    this.removeTarget.set({ key: row.key, row: this.draftRowNumber(index), numero: row.numeroOrden.trim() });
+    this.modal.set('remove-row');
+  }
+
+  protected confirmRemove(): void {
+    const target = this.removeTarget();
+    this.removeTarget.set(null);
+    this.modal.set('closed');
+    if (target) {
+      this.removeRow(target.key);
+    }
+  }
+
+  protected cancelRemove(): void {
+    this.removeTarget.set(null);
+    this.modal.set('closed');
+  }
+
+  private removeRow(key: string): void {
+    const index = this.drafts().findIndex((row) => row.key === key);
+    if (index < 0) {
+      return;
+    }
+    this.drafts.update((rows) => withTrailingBlank(rows.filter((row) => row.key !== key)));
+    for (const keys of [this.reviewed, this.partialDates]) {
+      if (keys().has(key)) {
+        keys.update((current) => new Set([...current].filter((item) => item !== key)));
+      }
+    }
+    // El foco sigue en la hoja: en la fila que quedó en ese lugar.
+    afterNextRender(
+      () => {
+        const inputs = this.host.nativeElement.querySelectorAll<HTMLInputElement>('tr.draft input[aria-label="Orden"]');
+        inputs[Math.min(index, inputs.length - 1)]?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   protected updateMoney(key: string, field: 'precio', event: Event): void {

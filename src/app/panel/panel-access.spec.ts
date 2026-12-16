@@ -7,9 +7,11 @@ import {
   canEditBlocks,
   canManageRole,
   canOpen,
+  cleanPhone,
   createOrderPayload,
   formatMiles,
   orderIssuesSummary,
+  orderNumberSuggestion,
   orderSheetIssues,
   modulesFor,
   ordersForDay,
@@ -18,6 +20,37 @@ import {
   validOrderPhone,
 } from './panel-access';
 import { DEMO_PAST_ORDERS } from './demo-orders';
+
+describe('cleanPhone', () => {
+  it('drops spaces and signs, keeps a leading plus and leaves WhatsApp ids alone', () => {
+    expect(cleanPhone(' 316 335-2694 ')).toBe('3163352694');
+    expect(cleanPhone('(316) 335.2694')).toBe('3163352694');
+    expect(cleanPhone('+1 305 555 0123')).toBe('+13055550123');
+    // El caso del 14/12/2026: el número pegado dos veces con espacios en medio.
+    expect(cleanPhone(`3163352694${' '.repeat(300)}3163352694`)).toBe('31633526943163352694');
+    expect(cleanPhone(' lid:12345 ')).toBe('lid:12345');
+    expect(cleanPhone('   ')).toBe('');
+  });
+});
+
+describe('orderNumberSuggestion', () => {
+  const known = ['OC-0112', 'OC-0113', 'OC-0115', 'oc-0116'];
+
+  it('suggests the usual separator when the rest of the sheet agrees', () => {
+    expect(orderNumberSuggestion('OC.0114', known)).toBe('OC-0114');
+    expect(orderNumberSuggestion(' oc 0114 ', known)).toBe('OC-0114');
+    expect(orderNumberSuggestion('OC0114', known)).toBe('OC-0114');
+  });
+
+  it('stays quiet when the number already fits, has other letters or there is no habit yet', () => {
+    expect(orderNumberSuggestion('OC-0114', known)).toBeNull();
+    expect(orderNumberSuggestion('LAB.12', known)).toBeNull();
+    expect(orderNumberSuggestion('OC.0114', ['OC-0112'])).toBeNull();
+    expect(orderNumberSuggestion('OC.0114', ['OC-1', 'OC-2', 'OC-3', 'OC 4'])).toBe('OC-0114');
+    expect(orderNumberSuggestion('OC.0114', ['OC-1', 'OC-2', 'OC.3', 'OC.4'])).toBeNull();
+    expect(orderNumberSuggestion('12345', known)).toBeNull();
+  });
+});
 
 describe('orderSheetIssues', () => {
   const row = (key: string, changes: Partial<OrderFormValue> = {}) => ({
@@ -66,6 +99,16 @@ describe('orderSheetIssues', () => {
     );
     expect(issues.map((issue) => issue.fields)).toEqual([['fechaVenta'], ['telefono'], ['precio']]);
     expect(issues[0].message).toBe('Fila 1 (orden OC-1): la fecha de venta no puede ser futura.');
+    expect(issues[1].message).toBe(
+      'Fila 2 (orden OC-2): el teléfono no empieza por 3: un celular tiene 10 y empieza por 3, o lleva el indicativo del país.',
+    );
+  });
+
+  it('says how many digits a wrong phone has', () => {
+    const [issue] = orderSheetIssues([row('93', { telefono: '31633526943163352694' })], { today, firstRow: 34 });
+    expect(issue.message).toBe(
+      'Fila 34 (orden OC-93): el teléfono tiene 20 dígitos: un celular tiene 10 y empieza por 3, o lleva el indicativo del país.',
+    );
   });
 
   it('accepts the same phones as Agendify', () => {
