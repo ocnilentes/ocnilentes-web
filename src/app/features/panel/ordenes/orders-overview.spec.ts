@@ -74,7 +74,7 @@ describe('OrdersOverview · pendientes y búsqueda global', () => {
     const { tile } = setup();
     expect(tile('pendientes')!.textContent).toContain('Pendientes por entregar');
     expect(tile('pendientes')!.textContent).toContain('63');
-    expect(tile('vencidas')!.textContent).toContain('Más de 7 días');
+    expect(tile('vencidas')!.textContent).toContain('7 días o más');
     expect(tile('vencidas')!.textContent).toContain('5');
     expect(tile('vencidas')!.classList).toContain('is-alert');
     expect(tile('antigua')!.textContent).toMatch(/1 de dic/);

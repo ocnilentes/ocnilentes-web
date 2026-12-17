@@ -20,7 +20,7 @@
           [attr.aria-expanded]="mode() === 'vencidas'"
           (click)="toggle('vencidas')"
         >
-          <span class="stat-label">Más de {{ s.diasVencida }} días</span>
+          <span class="stat-label">{{ s.diasVencida }} días o más</span>
           <span class="stat-value">{{ s.vencidas }}</span>
         </button>
         <button

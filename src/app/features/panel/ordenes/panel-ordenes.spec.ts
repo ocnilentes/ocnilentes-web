@@ -197,6 +197,7 @@ describe('PanelOrdenes · paso a entregada', () => {
     expect((root.querySelector('input[type="date"]') as HTMLInputElement).value).toBe('2026-11-20');
     expect((root.querySelector('.toolbar input[type="search"]') as HTMLInputElement).value).toBe('OC-9');
     expect(root.querySelector('[role="group"][aria-label="Estado de la orden OC-9"]')).not.toBeNull();
+    expect(root.querySelector('.results')).toBeNull();
   });
 
   describe('hoja del día', () => {

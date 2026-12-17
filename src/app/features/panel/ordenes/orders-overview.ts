@@ -51,7 +51,7 @@ export class OrdersOverview {
   /** Lo que se está escribiendo y lo último que se buscó. */
   protected readonly term = signal('');
   protected readonly searchedTerm = signal('');
-  /** Cuántas devolvió el servidor, antes del filtro de «Más de N días». */
+  /** Cuántas devolvió el servidor, antes del filtro de «N días o más». */
   private readonly received = signal(0);
 
   protected readonly overdueLimit = computed(() => {
@@ -73,7 +73,7 @@ export class OrdersOverview {
       case 'pendientes':
         return 'Pendientes por entregar, la más antigua primero';
       case 'vencidas':
-        return `Más de ${this.summary()?.diasVencida ?? ''} días sin recoger`;
+        return `${this.summary()?.diasVencida ?? ''} días o más sin recoger`;
       case 'busqueda':
         return `Resultados para «${this.searchedTerm()}»`;
       default:
@@ -149,6 +149,8 @@ export class OrdersOverview {
 
   protected show(orden: LabOrder): void {
     this.openDay.emit({ fecha: orden.fechaLlegada, numeroOrden: orden.numeroOrden });
+    // La orden queda a la vista en su día: el panel de resultados ya no hace falta.
+    this.close();
   }
 
   protected daysWaiting(orden: LabOrder): string {
