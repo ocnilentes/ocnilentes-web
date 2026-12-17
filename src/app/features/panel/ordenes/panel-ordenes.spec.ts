@@ -46,6 +46,11 @@ describe('PanelOrdenes · paso a entregada', () => {
     list.flush([orden()]);
     http.expectOne((r) => r.url === '/api/v1/panel/sellers' && r.method === 'GET').flush(sellers);
     fixture.detectChanges();
+    // El encabezado pide los contadores de pendientes al crearse.
+    for (const summary of http.match((r) => r.url.endsWith('/orders/summary'))) {
+      summary.flush({ pending: 1, overdue: 0, overdueDays: 7, oldestPendingArrival: bogotaToday() });
+    }
+    fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const group = () => root.querySelector('[role="group"][aria-label="Estado de la orden OC-7"]') as HTMLElement;
     const segment = (label: string) =>
@@ -64,7 +69,11 @@ describe('PanelOrdenes · paso a entregada', () => {
     return { fixture, segment, pressed, dialog, pick, press };
   }
 
-  afterEach(() => http.verify());
+  // Finalizar y entregar recargan los contadores del encabezado; aquí no importan.
+  afterEach(() => {
+    http.match((r) => r.url.endsWith('/orders/summary'));
+    http.verify();
+  });
 
   it('asks for confirmation and keeps LISTA when cancelled', () => {
     const { segment, pressed, dialog, pick, press } = setup();
@@ -170,6 +179,25 @@ describe('PanelOrdenes · paso a entregada', () => {
     search.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(root.querySelector('.empty-row')?.textContent).toContain('Sigue en el laboratorio o no existe');
+  });
+
+  it('opens the day of a pending order from the header, filtered by its number', () => {
+    const { fixture } = setup();
+    const root = fixture.nativeElement as HTMLElement;
+    (root.querySelector('[data-stat="pendientes"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const pending = http.expectOne((r) => r.url === '/api/v1/panel/orders' && !r.params.has('from'));
+    pending.flush([{ ...orden(), id: 'o9', orderNumber: 'OC-9', arrivalDate: '2026-11-20' }]);
+    fixture.detectChanges();
+    (root.querySelector('.results tbody button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const day = http.expectOne((r) => r.url === '/api/v1/panel/orders' && r.params.get('from') === '2026-11-20');
+    day.flush([{ ...orden(), id: 'o9', orderNumber: 'OC-9', arrivalDate: '2026-11-20' }]);
+    fixture.detectChanges();
+    expect((root.querySelector('input[type="date"]') as HTMLInputElement).value).toBe('2026-11-20');
+    expect((root.querySelector('.toolbar input[type="search"]') as HTMLInputElement).value).toBe('OC-9');
+    expect(root.querySelector('[role="group"][aria-label="Estado de la orden OC-9"]')).not.toBeNull();
+    expect(root.querySelector('.results')).toBeNull();
   });
 
   describe('hoja del día', () => {

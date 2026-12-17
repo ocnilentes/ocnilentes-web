@@ -29,6 +29,7 @@ import {
 import { CreateOrderRequest } from '../../../panel/panel.models';
 import { Modal } from '../../../shared/modal';
 import { SegmentedOption, SegmentedToggle } from '../../../shared/segmented-toggle';
+import { OpenDayRequest, OrdersOverview } from './orders-overview';
 
 interface DraftRow extends OrderFormValue {
   key: string;
@@ -38,7 +39,7 @@ interface DraftRow extends OrderFormValue {
 
 @Component({
   selector: 'app-panel-ordenes',
-  imports: [Modal, SegmentedToggle],
+  imports: [Modal, SegmentedToggle, OrdersOverview],
   styleUrl: './panel-ordenes.css',
   templateUrl: './panel-ordenes.html',
 })
@@ -82,6 +83,8 @@ export class PanelOrdenes {
   protected readonly pendingReady = signal(0);
   protected readonly fecha = signal(this.today);
   protected readonly query = signal('');
+  /** Se incrementa al finalizar o entregar: el encabezado recarga los contadores de pendientes. */
+  protected readonly overviewRefresh = signal(0);
   protected readonly saved = signal<LabOrder[]>([]);
   protected readonly drafts = signal<DraftRow[]>(initialDrafts());
   /** Filas que ya pasaron por «Finalizar»: desde ahí se marca lo que les falta mientras se corrige. */
@@ -175,6 +178,15 @@ export class PanelOrdenes {
     }
     this.fecha.set(value);
     this.load();
+  }
+
+  /** Desde la búsqueda global: abre el día de llegada de la orden filtrado por su número. */
+  protected openDay(request: OpenDayRequest): void {
+    this.query.set(request.numeroOrden);
+    if (request.fecha !== this.fecha()) {
+      this.fecha.set(request.fecha);
+      this.load();
+    }
   }
 
   protected setQuery(value: string): void {
@@ -407,6 +419,7 @@ export class PanelOrdenes {
       next: (updated) => {
         this.sending.set(false);
         this.saved.update((orders) => orders.map((order) => (order.id === updated.id ? updated : order)));
+        this.overviewRefresh.update((value) => value + 1);
         this.deliverTarget.set(null);
         this.modal.set('closed');
       },
@@ -483,6 +496,7 @@ export class PanelOrdenes {
         this.drafts.set(initialDrafts());
         this.modal.set('done');
         this.load();
+        this.overviewRefresh.update((value) => value + 1);
       },
       error: (error: unknown) => {
         this.sending.set(false);

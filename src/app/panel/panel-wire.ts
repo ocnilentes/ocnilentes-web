@@ -21,6 +21,7 @@ import {
   CreateScheduleBlockRequest,
   LabOrder,
   OrderStatus,
+  OrdersSummary,
   PanelRole,
   PanelUser,
   PublicOrderStatus,
@@ -98,6 +99,13 @@ export interface WireOrder {
   storageSlot?: string | null;
   status: WireOrderStatus;
   deliveredAt?: string;
+}
+
+export interface WireOrdersSummary {
+  pending: number;
+  overdue: number;
+  overdueDays: number;
+  oldestPendingArrival: string | null;
 }
 
 export interface WireNewOrder {
@@ -294,6 +302,15 @@ export function orderUpdateToWire(cambios: UpdateOrderRequest): { status?: WireO
 
 export function orderStatusToWire(estado: OrderStatus): WireOrderStatus {
   return STATUS_TO_WIRE[estado];
+}
+
+export function ordersSummaryFromWire(body: WireOrdersSummary): OrdersSummary {
+  return {
+    pendientes: body.pending,
+    vencidas: body.overdue,
+    diasVencida: body.overdueDays,
+    masAntigua: body.oldestPendingArrival ?? null,
+  };
 }
 
 export function scheduleBlockFromWire(block: WireScheduleBlock): ScheduleBlock {

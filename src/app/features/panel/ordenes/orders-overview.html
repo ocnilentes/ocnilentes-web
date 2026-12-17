@@ -1,0 +1,127 @@
+<div class="overview-bar">
+  @if (!unavailable()) {
+    @if (summary(); as s) {
+      <div class="stats" role="group" aria-label="Órdenes pendientes por entregar">
+        <button
+          type="button"
+          class="plain stat"
+          data-stat="pendientes"
+          [attr.aria-expanded]="mode() === 'pendientes'"
+          (click)="toggle('pendientes')"
+        >
+          <span class="stat-label">Pendientes por entregar</span>
+          <span class="stat-value">{{ s.pendientes }}</span>
+        </button>
+        <button
+          type="button"
+          class="plain stat"
+          data-stat="vencidas"
+          [class.is-alert]="s.vencidas > 0"
+          [attr.aria-expanded]="mode() === 'vencidas'"
+          (click)="toggle('vencidas')"
+        >
+          <span class="stat-label">{{ s.diasVencida }} días o más</span>
+          <span class="stat-value">{{ s.vencidas }}</span>
+        </button>
+        <button
+          type="button"
+          class="plain stat"
+          data-stat="antigua"
+          [attr.aria-expanded]="mode() === 'pendientes'"
+          (click)="toggle('pendientes')"
+        >
+          <span class="stat-label">La más antigua</span>
+          <span class="stat-value stat-date">{{ shortDate(s.masAntigua) }}</span>
+        </button>
+      </div>
+    } @else if (summaryError()) {
+      <p class="notice small" role="alert">{{ summaryError() }}</p>
+    }
+  }
+
+  <div class="global-search">
+    <input
+      type="search"
+      placeholder="Buscar en todas las órdenes"
+      aria-label="Buscar en todas las órdenes"
+      aria-describedby="global-search-hint"
+      [value]="term()"
+      (input)="onSearch($event)"
+    />
+    <span class="hint" id="global-search-hint">
+      @if (termTooShort()) {
+        Escribe al menos 3 letras o números
+      } @else {
+        Número, paciente o teléfono, de cualquier día
+      }
+    </span>
+  </div>
+</div>
+
+@if (mode() !== 'cerrado') {
+  <section class="results" aria-live="polite" [attr.aria-label]="heading()">
+    <div class="results-head">
+      <h2>{{ heading() }}</h2>
+      <button type="button" class="ghost small" (click)="close()">Cerrar</button>
+    </div>
+
+    @if (loadingResults()) {
+      <p class="hint" role="status">Buscando órdenes…</p>
+    } @else if (resultsError()) {
+      <p class="notice" role="alert">{{ resultsError() }}</p>
+    } @else if (visibleResults().length === 0) {
+      <p class="empty">{{ emptyMessage() }}</p>
+    } @else {
+      @if (maybeMore()) {
+        <p class="hint limit">{{ limitMessage() }}</p>
+      }
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Resultados de órdenes, desplazable">
+        <table class="data-table results-table">
+          <thead>
+            <tr>
+              <th scope="col">Orden</th>
+              <th scope="col">Paciente</th>
+              <th scope="col">Teléfono</th>
+              <th scope="col">Llegada</th>
+              <th scope="col">Casilla</th>
+              @if (mode() === 'busqueda') {
+                <th scope="col">Estado</th>
+              }
+              <th scope="col">Esperando</th>
+              <th scope="col"><span class="sr-only">Acción</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (orden of visibleResults(); track orden.id) {
+              <tr [class.is-delivered]="orden.estado === 'ENTREGADA'">
+                <td class="numero">{{ orden.numeroOrden }}</td>
+                <td>{{ orden.nombrePaciente }}</td>
+                <td>{{ orden.telefono }}</td>
+                <td>{{ formatIsoDate(orden.fechaLlegada) }}</td>
+                <td>{{ orden.casilla || '—' }}</td>
+                @if (mode() === 'busqueda') {
+                  <td>
+                    <span class="badge" [class.is-ready]="orden.estado === 'LISTA'">
+                      {{ orden.estado === 'LISTA' ? 'Lista' : 'Entregada' }}
+                    </span>
+                  </td>
+                }
+                <td class="waiting" [class.is-alert]="isOverdue(orden)">{{ daysWaiting(orden) }}</td>
+                <td>
+                  <button
+                    type="button"
+                    class="ghost small"
+                    [attr.aria-label]="'Ver la orden ' + orden.numeroOrden + ' en su día'"
+                    (click)="show(orden)"
+                  >
+                    Ver en su día
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+}
