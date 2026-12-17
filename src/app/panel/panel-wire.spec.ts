@@ -89,6 +89,9 @@ describe('panel-wire · órdenes sin costo', () => {
     };
     expect(newOrderToWire(nueva)).not.toHaveProperty('cost');
     expect(newOrderToWire({ ...nueva, costo: 80000 })).toMatchObject({ cost: 80000, price: 150000 });
+    expect(newOrderToWire(nueva)).not.toHaveProperty('status');
+    expect(newOrderToWire({ ...nueva, estado: 'LISTA' })).not.toHaveProperty('status');
+    expect(newOrderToWire({ ...nueva, estado: 'ENTREGADA' })).toMatchObject({ status: 'DELIVERED', storageSlot: '4' });
 
     const orden = orderFromWire({
       id: 'o1',

@@ -2,6 +2,7 @@ import {
   Consultorio,
   CreateOrderRequest,
   LabOrder,
+  OrderStatus,
   PanelModule,
   PanelPath,
   PanelRole,
@@ -139,7 +140,7 @@ export interface OrderFormValue {
 }
 
 export function createOrderPayload(
-  value: OrderFormValue,
+  value: OrderFormValue & { estado?: OrderStatus },
 ): { payload: CreateOrderRequest } | { error: string } {
   const numeroOrden = value.numeroOrden.trim();
   const laboratorio = value.laboratorio.trim();
@@ -173,6 +174,7 @@ export function createOrderPayload(
       costo: null,
       precio,
       casilla,
+      ...(value.estado === 'ENTREGADA' ? { estado: 'ENTREGADA' as const } : {}),
     },
   };
 }
@@ -184,6 +186,11 @@ export interface OrderSheetRow extends OrderFormValue {
   key: string;
   /** Fecha a medio escribir: el navegador la entrega vacía, pero la fila ya se empezó. */
   fechaIncompleta?: boolean;
+  /**
+   * Cómo se guarda al finalizar (LISTA si no se dice). ENTREGADA: el paciente ya la recogió, no se le
+   * avisa. Elegirlo no cuenta como empezar la fila.
+   */
+  estado?: OrderStatus;
 }
 
 export interface OrderRowIssue {
@@ -204,6 +211,11 @@ export interface OrderSheetContext {
   registered?: string[];
   /** Número de la primera fila nueva en la hoja. */
   firstRow?: number;
+  /**
+   * Casillas de los vendedores activos. Vacío o sin dar: no se conocen (sin conexión o sin permiso) y
+   * el servidor valida la casilla de las entregadas.
+   */
+  activeSlots?: string[];
 }
 
 const REQUIRED_ORDER_FIELDS: [OrderField, string][] = [
@@ -221,6 +233,11 @@ const LIST = new Intl.ListFormat('es');
 /** Igual que Agendify: «oc-7» y « OC-7 » son la misma orden. */
 function orderNumberKey(numero: string): string {
   return numero.trim().toUpperCase();
+}
+
+/** Igual que Agendify: la casilla se compara sin distinguir mayúsculas. */
+function slotKey(casilla: string): string {
+  return casilla.trim().toLocaleLowerCase('es-CO');
 }
 
 /** Misma regla que Agendify: celular de Colombia (10 dígitos, empieza por 3) o de 11 a 13 con indicativo. */
@@ -298,6 +315,7 @@ export function startedRow(row: OrderSheetRow): boolean {
  */
 export function orderSheetIssues(rows: OrderSheetRow[], context: OrderSheetContext): OrderRowIssue[] {
   const saved = new Set((context.registered ?? []).map(orderNumberKey));
+  const slots = new Set((context.activeSlots ?? []).map(slotKey));
   const seen = new Set<string>();
   const issues: OrderRowIssue[] = [];
   rows.forEach((row, index) => {
@@ -333,6 +351,17 @@ export function orderSheetIssues(rows: OrderSheetRow[], context: OrderSheetConte
     if (row.precio.trim() && parseCop(row.precio) === null) {
       fields.push('precio');
       problems.push('el precio debe ser un entero en pesos');
+    }
+    if (row.estado === 'ENTREGADA') {
+      // La comisión de una entregada es del vendedor dueño de la casilla: sin ella no se puede guardar.
+      const casilla = row.casilla.trim();
+      if (!casilla) {
+        fields.push('casilla');
+        problems.push('falta la casilla para guardarla como entregada');
+      } else if (slots.size > 0 && !slots.has(slotKey(casilla))) {
+        fields.push('casilla');
+        problems.push(`la casilla ${casilla} no es de un vendedor activo`);
+      }
     }
     if (fields.length > 0) {
       const number = (context.firstRow ?? 1) + index;

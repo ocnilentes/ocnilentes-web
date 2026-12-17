@@ -157,6 +157,18 @@ describe('PanelApi · contrato de Agendify', () => {
     http.expectOne('/api/v1/panel/orders/arrivals').flush({ received: 1 });
     expect(avisos).toEqual({ estado: 'DESCONOCIDO', en: null });
 
+    // Todas entregadas: no hay a quién avisar.
+    let entregadas = -1;
+    api.arriveOrders([{ ...orden, estado: 'ENTREGADA' }]).subscribe((r) => {
+      avisos = r.avisos;
+      entregadas = r.entregadas;
+    });
+    const delivered = http.expectOne('/api/v1/panel/orders/arrivals');
+    expect(delivered.request.body.orders[0]).toMatchObject({ status: 'DELIVERED' });
+    delivered.flush({ received: 1, delivered: 1, noticeStatus: 'NONE', noticesAt: null });
+    expect(avisos).toEqual({ estado: 'NINGUNO', en: null });
+    expect(entregadas).toBe(1);
+
     api.updateOrder('o1', { estado: 'ENTREGADA' }).subscribe();
     const patch = http.expectOne('/api/v1/panel/orders/o1');
     expect(patch.request.body).toEqual({ status: 'DELIVERED' });

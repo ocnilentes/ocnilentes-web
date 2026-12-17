@@ -226,8 +226,8 @@ describe('PanelOrdenes · paso a entregada', () => {
       expect(dialog()?.textContent).toContain('recibirán el WhatsApp el lunes 7 de diciembre a las 8:00 a. m.');
     });
 
-    function sheet() {
-      const context = setup();
+    function sheet(sellers: unknown[] = []) {
+      const context = setup(sellers);
       const { fixture } = context;
       const root = fixture.nativeElement as HTMLElement;
       const field = (index: number, label: string) =>
@@ -256,8 +256,154 @@ describe('PanelOrdenes · paso a entregada', () => {
       const sheetError = () => root.querySelector('.sheet-error')?.textContent?.trim();
       const invalid = () =>
         Array.from(root.querySelectorAll('tr.draft [aria-invalid="true"]')).map((i) => i.getAttribute('aria-label'));
-      return { ...context, root, field, write, fillRow, finish, sheetError, invalid };
+      /** Lista o Entregada en la fila nueva `index` (0 = primera fila nueva, número 2 en la hoja). */
+      const draftToggle = (index: number) =>
+        root.querySelector(`[role="group"][aria-label="Al finalizar, la fila ${index + 2} queda"]`) as HTMLElement;
+      const markDraft = (index: number, label: 'Lista' | 'Entregada') => {
+        Array.from(draftToggle(index).querySelectorAll('button'))
+          .find((b) => b.textContent?.trim() === label)!
+          .click();
+        fixture.detectChanges();
+      };
+      const draftPressed = (index: number) =>
+        Array.from(draftToggle(index).querySelectorAll('button[aria-pressed="true"]')).map((b) => b.textContent?.trim());
+      return { ...context, root, field, write, fillRow, finish, sheetError, invalid, draftToggle, markDraft, draftPressed };
     }
+
+    describe('guardar como entregada', () => {
+      it('defaults every new row to Lista and choosing Entregada alone does not start a row', () => {
+        const { root, draftPressed, markDraft, finish, sheetError } = sheet();
+        expect(draftPressed(0)).toEqual(['Lista']);
+        expect(draftPressed(1)).toEqual(['Lista']);
+        expect(root.querySelector('tr.draft .draft-status')?.textContent).not.toContain('Al finalizar: lista');
+        markDraft(0, 'Entregada');
+        expect(draftPressed(0)).toEqual(['Entregada']);
+        expect(draftRows(root)).toBe(2);
+        finish();
+        expect(sheetError()).toBe('Agrega al menos una orden del día.');
+      });
+
+      it('blocks Entregada without a slot and focuses the slot', async () => {
+        const { fixture, dialog, field, write, fillRow, finish, sheetError, invalid, markDraft, root } = sheet();
+        fillRow(0, 'OC-1');
+        markDraft(0, 'Entregada');
+        expect(root.querySelector('.finish')?.getAttribute('aria-disabled')).toBe('true');
+        finish();
+        await fixture.whenStable();
+        expect(dialog()).toBeNull();
+        expect(sheetError()).toBe('Fila 2 (orden OC-1): falta la casilla para guardarla como entregada.');
+        expect(invalid()).toEqual(['Casilla']);
+        expect(document.activeElement).toBe(field(0, 'Casilla'));
+
+        write(0, 'Casilla', '7');
+        expect(sheetError()).toBe('');
+        finish();
+        expect(dialog()).not.toBeNull();
+      });
+
+      it('rejects a slot that is not of an active seller when the sellers are known', () => {
+        const { dialog, write, fillRow, finish, sheetError, invalid, markDraft } = sheet(vendedores);
+        fillRow(0, 'OC-1');
+        markDraft(0, 'Entregada');
+        write(0, 'Casilla', '5');
+        finish();
+        expect(dialog()).toBeNull();
+        expect(sheetError()).toBe('Fila 2 (orden OC-1): la casilla 5 no es de un vendedor activo.');
+        expect(invalid()).toEqual(['Casilla']);
+
+        // Una Lista con esa casilla no se revisa: el vendedor solo importa al entregar.
+        markDraft(0, 'Lista');
+        expect(sheetError()).toBe('');
+        markDraft(0, 'Entregada');
+        write(0, 'Casilla', '9');
+        expect(sheetError()).toBe('');
+        finish();
+        expect(dialog()).not.toBeNull();
+      });
+
+      it('names the delivered orders in the confirmation and sends DELIVERED only for them', () => {
+        const { fixture, dialog, press, write, fillRow, finish, markDraft } = sheet(vendedores);
+        fillRow(0, 'OC-1');
+        fillRow(1, 'OC-2');
+        write(1, 'Casilla', '4');
+        markDraft(1, 'Entregada');
+        finish();
+        const text = dialog()?.textContent ?? '';
+        expect(text).toContain('1 orden se guardará como entregada: OC-2.');
+        expect(text).toContain('No se le enviará WhatsApp al paciente y no se puede deshacer.');
+        expect(text).toContain('cada paciente recibe un WhatsApp');
+        press('Sí, guardar');
+
+        const request = http.expectOne('/api/v1/panel/orders/arrivals');
+        const orders = (request.request.body as { orders: Record<string, unknown>[] }).orders;
+        expect(orders.map((o) => o['orderNumber'])).toEqual(['OC-1', 'OC-2']);
+        expect(orders[0]).not.toHaveProperty('status');
+        expect(orders[1]).toMatchObject({ status: 'DELIVERED', storageSlot: '4' });
+        request.flush({ received: 2, delivered: 1, noticeStatus: 'SENDING', noticesAt: null });
+        http.expectOne((r) => r.url === '/api/v1/panel/orders' && r.method === 'GET').flush([]);
+        fixture.detectChanges();
+        expect(dialog()?.textContent).toContain(
+          'Los pacientes ya están recibiendo el aviso por WhatsApp. La entregada no recibe aviso.',
+        );
+      });
+
+      it('says no WhatsApp went out when every order was saved as delivered', () => {
+        const { fixture, dialog, press, write, fillRow, finish, markDraft } = sheet();
+        fillRow(0, 'OC-1');
+        fillRow(1, 'OC-2');
+        for (const index of [0, 1]) {
+          write(index, 'Casilla', '4');
+          markDraft(index, 'Entregada');
+        }
+        finish();
+        expect(dialog()?.textContent).toContain('2 órdenes se guardarán como entregadas: OC-1, OC-2.');
+        press('Sí, guardar');
+        http
+          .expectOne('/api/v1/panel/orders/arrivals')
+          .flush({ received: 2, delivered: 2, noticeStatus: 'NONE', noticesAt: null });
+        http.expectOne((r) => r.url === '/api/v1/panel/orders' && r.method === 'GET').flush([]);
+        fixture.detectChanges();
+        expect(dialog()?.textContent).toContain('Quedaron entregadas');
+        expect(dialog()?.textContent).toContain('Se guardaron como entregadas. No se envió ningún WhatsApp.');
+      });
+
+      it('names the order when the server rejects the slot of a delivered one', () => {
+        const { fixture, dialog, press, write, fillRow, finish, markDraft } = sheet();
+        fillRow(0, 'OC-1');
+        write(0, 'Casilla', '8');
+        markDraft(0, 'Entregada');
+        finish();
+        press('Sí, guardar');
+        http.expectOne('/api/v1/panel/orders/arrivals').flush(
+          { code: 'UNKNOWN_SLOT', message: 'No seller.', details: { index: 0, orderNumber: 'OC-1', storageSlot: '8' } },
+          { status: 422, statusText: 'Unprocessable Entity' },
+        );
+        fixture.detectChanges();
+        expect(dialog()?.textContent).toContain('Orden OC-1: Esa casilla no es de ningún vendedor activo.');
+      });
+
+      it('keeps the chosen state of each row when the server is unreachable', () => {
+        const { fixture, root, dialog, press, write, fillRow, finish, markDraft } = sheet();
+        fillRow(0, 'OC-1');
+        fillRow(1, 'OC-2');
+        write(1, 'Casilla', '4');
+        markDraft(1, 'Entregada');
+        finish();
+        press('Sí, guardar');
+        http
+          .expectOne('/api/v1/panel/orders/arrivals')
+          .flush(null, { status: 0, statusText: 'Unknown Error' });
+        fixture.detectChanges();
+        expect(dialog()?.textContent).toContain('No se pudieron guardar');
+        press('Listo');
+        const estado = (numero: string) =>
+          Array.from(
+            root.querySelectorAll(`[role="group"][aria-label="Estado de la orden ${numero}"] button[aria-pressed="true"]`),
+          ).map((b) => b.textContent?.trim());
+        expect(estado('OC-1')).toEqual(['Lista']);
+        expect(estado('OC-2')).toEqual(['Entregada']);
+      });
+    });
 
     it('says next to "Finalizar" what is missing, focuses it and clears it once fixed', async () => {
       const { fixture, dialog, field, write, fillRow, finish, sheetError, invalid } = sheet();

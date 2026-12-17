@@ -101,9 +101,14 @@
                   <td><input aria-label="Teléfono" type="tel" [value]="row.telefono" [attr.aria-invalid]="hasIssue(row.key, 'telefono') || null" (blur)="tidyPhone(row.key, $event)" (input)="updateDraft(row.key, 'telefono', inputValue($event))" /></td>
                   <td><input aria-label="Tipo de lente" type="text" [value]="row.tipoLente" [attr.aria-invalid]="hasIssue(row.key, 'tipoLente') || null" (input)="updateDraft(row.key, 'tipoLente', inputValue($event))" /></td>
                   <td class="money"><input aria-label="Precio" type="text" inputmode="numeric" [value]="row.precio" [attr.aria-invalid]="hasIssue(row.key, 'precio') || null" (input)="updateMoney(row.key, 'precio', $event)" /></td>
-                  <td><input aria-label="Casilla" type="text" class="casilla" list="casillas-vendedores" [value]="row.casilla" (input)="updateDraft(row.key, 'casilla', inputValue($event))" /></td>
+                  <td><input aria-label="Casilla" type="text" class="casilla" list="casillas-vendedores" [value]="row.casilla" [attr.aria-invalid]="hasIssue(row.key, 'casilla') || null" (input)="updateDraft(row.key, 'casilla', inputValue($event))" /></td>
                   <td class="draft-status">
-                    <span>Al finalizar: lista</span>
+                    <app-segmented-toggle
+                      [label]="'Al finalizar, la fila ' + draftRowNumber($index) + ' queda'"
+                      [options]="estadoOptions"
+                      [value]="row.estado"
+                      (picked)="updateDraftEstado(row.key, $event)"
+                    />
                     @if (canRemove(row, $index)) {
                       <button type="button" class="plain remove-row" [attr.aria-label]="'Quitar la fila ' + draftRowNumber($index)" [title]="'Quitar la fila ' + draftRowNumber($index)" (click)="askToRemove(row, $index)">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 10.5v5M13.5 10.5v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -139,12 +144,20 @@
   @case ('confirm') {
     <app-modal
       heading="¿Finalizar las órdenes de hoy?"
-      confirmLabel="Finalizar"
+      [confirmLabel]="pendingDelivered().length > 0 ? 'Sí, guardar' : 'Finalizar'"
       cancelLabel="Seguir editando"
       [busy]="sending()"
       (confirmed)="confirmFinish()"
       (cancelled)="keepEditing()"
     >
+      @if (pendingDelivered(); as entregadas) {
+        @if (entregadas.length > 0) {
+          <p class="delivered-warning">
+            <strong>{{ entregadas.length === 1 ? '1 orden se guardará como entregada' : entregadas.length + ' órdenes se guardarán como entregadas' }}: {{ entregadas.join(', ') }}.</strong>
+            No se le enviará WhatsApp al paciente y no se puede deshacer.
+          </p>
+        }
+      }
       <p>Las órdenes quedan listas para entregar y cada paciente recibe un WhatsApp avisando que puede pasar por ellas. Si no las recoge, se le recuerda a los 3 y a los 7 días; cuando las recoja, márcalas como Entregada.</p>
       @if (modalError()) {
         <p class="notice" role="alert">{{ modalError() }}</p>
@@ -152,7 +165,7 @@
     </app-modal>
   }
   @case ('done') {
-    <app-modal [heading]="savedLocally() ? 'No se pudieron guardar' : 'Quedaron listas para entregar'" confirmLabel="Listo" (confirmed)="closeDone()" (cancelled)="closeDone()">
+    <app-modal [heading]="savedLocally() ? 'No se pudieron guardar' : notices().estado === 'NINGUNO' ? 'Quedaron entregadas' : 'Quedaron listas para entregar'" confirmLabel="Listo" (confirmed)="closeDone()" (cancelled)="closeDone()">
       @if (savedLocally()) {
         <p>No hay conexión con el servidor: las órdenes solo se ven en este equipo y no se envió ningún WhatsApp. Regístralas de nuevo cuando vuelva la conexión.</p>
       } @else {
