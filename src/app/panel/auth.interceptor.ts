@@ -36,6 +36,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   RATE_LIMITED: 'Demasiados intentos seguidos.',
   INVALID_RANGE: 'Revisa las fechas: la inicial no puede ser posterior a la final.',
   RANGE_TOO_LARGE: 'Consulta como máximo 31 días a la vez.',
+  QUERY_TOO_SHORT: 'Escribe al menos 3 letras o números para buscar.',
   SLOT_TAKEN: 'Esa hora ya está ocupada en este consultorio. Recarga la agenda.',
   SLOT_UNAVAILABLE: 'Esa hora no se puede agendar (almuerzo, domingo, festivo o fuera de horario).',
   PAST_DATE: 'No se pueden agendar citas en fechas pasadas.',

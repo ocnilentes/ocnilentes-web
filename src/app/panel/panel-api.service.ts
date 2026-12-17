@@ -16,6 +16,8 @@ import {
   LabOrder,
   LoginResponse,
   OrderQuery,
+  OrderSearch,
+  OrdersSummary,
   PanelUser,
   PublicOrderStatus,
   ScheduleBlock,
@@ -31,6 +33,7 @@ import {
   WireCommissionReport,
   WireLoginResponse,
   WireOrder,
+  WireOrdersSummary,
   WirePublicOrder,
   WireScheduleBlock,
   WireSeller,
@@ -44,6 +47,7 @@ import {
   orderFromWire,
   orderStatusToWire,
   orderUpdateToWire,
+  ordersSummaryFromWire,
   ownPasswordToWire,
   publicOrderFromWire,
   scheduleBlockCreateToWire,
@@ -169,6 +173,26 @@ export class PanelApi {
     return this.http
       .get<WireOrder[]>(`${this.base}/panel/orders`, { params })
       .pipe(map((ordenes) => ordenes.map(orderFromWire)));
+  }
+
+  /** En todas las fechas (sin `from`): búsqueda global y lista de pendientes. Máximo 50 resultados. */
+  searchOrders(search: OrderSearch): Observable<LabOrder[]> {
+    let params = new HttpParams().set('sort', search.orden === 'ANTIGUAS' ? 'ARRIVAL_ASC' : 'ARRIVAL_DESC');
+    if (search.q?.trim()) {
+      params = params.set('q', search.q.trim());
+    }
+    if (search.estado) {
+      params = params.set('status', orderStatusToWire(search.estado));
+    }
+    return this.http
+      .get<WireOrder[]>(`${this.base}/panel/orders`, { params })
+      .pipe(map((ordenes) => ordenes.map(orderFromWire)));
+  }
+
+  ordersSummary(): Observable<OrdersSummary> {
+    return this.http
+      .get<WireOrdersSummary>(`${this.base}/panel/orders/summary`)
+      .pipe(map(ordersSummaryFromWire));
   }
 
   createOrder(payload: CreateOrderRequest): Observable<LabOrder> {

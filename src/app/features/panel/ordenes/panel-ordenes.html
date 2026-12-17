@@ -15,6 +15,7 @@
         (input)="setQuery(inputValue($event))"
       />
     </div>
+    <app-orders-overview [refresh]="overviewRefresh()" (openDay)="openDay($event)" />
   </header>
 
   @if (example()) {

@@ -116,6 +116,28 @@ export interface OrderQuery {
 }
 
 /**
+ * Búsqueda en todas las órdenes, sin fechas: necesita `q` (mínimo 3 letras o números) o `estado`.
+ * El servidor devuelve como máximo 50.
+ */
+export interface OrderSearch {
+  q?: string;
+  estado?: OrderStatus;
+  /** RECIENTES: la llegada más nueva primero. ANTIGUAS: la más vieja primero (pendientes). */
+  orden: 'RECIENTES' | 'ANTIGUAS';
+}
+
+/** Contadores del encabezado de «Órdenes». */
+export interface OrdersSummary {
+  /** Órdenes listas sin entregar, de cualquier día. */
+  pendientes: number;
+  /** Pendientes que llegaron hace `diasVencida` días o más. */
+  vencidas: number;
+  diasVencida: number;
+  /** Llegada más antigua entre las pendientes; null si no hay. */
+  masAntigua: string | null;
+}
+
+/**
  * Cuándo salen los WhatsApp de las órdenes recién guardadas. ENVIANDO: ya. PROGRAMADOS: en `en`
  * (hora de Bogotá, «2026-12-07T08:00:00»), porque es domingo, festivo o fuera de horario.
  * APAGADOS: el servidor no envía avisos. DESCONOCIDO: el servidor no lo dijo.
