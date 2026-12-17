@@ -158,7 +158,9 @@
           </p>
         }
       }
-      <p>Las órdenes quedan listas para entregar y cada paciente recibe un WhatsApp avisando que puede pasar por ellas. Si no las recoge, se le recuerda a los 3 y a los 7 días; cuando las recoja, márcalas como Entregada.</p>
+      @if (pendingReady() > 0) {
+        <p>{{ pendingDelivered().length > 0 ? 'Las demás quedan' : 'Las órdenes quedan' }} listas para entregar y cada paciente recibe un WhatsApp avisando que puede pasar por ellas. Si no las recoge, se le recuerda a los 3 y a los 7 días; cuando las recoja, márcalas como Entregada.</p>
+      }
       @if (modalError()) {
         <p class="notice" role="alert">{{ modalError() }}</p>
       }

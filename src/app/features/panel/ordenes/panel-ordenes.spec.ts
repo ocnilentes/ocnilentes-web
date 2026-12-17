@@ -331,7 +331,7 @@ describe('PanelOrdenes · paso a entregada', () => {
         const text = dialog()?.textContent ?? '';
         expect(text).toContain('1 orden se guardará como entregada: OC-2.');
         expect(text).toContain('No se le enviará WhatsApp al paciente y no se puede deshacer.');
-        expect(text).toContain('cada paciente recibe un WhatsApp');
+        expect(text).toContain('Las demás quedan listas para entregar y cada paciente recibe un WhatsApp');
         press('Sí, guardar');
 
         const request = http.expectOne('/api/v1/panel/orders/arrivals');
@@ -357,6 +357,7 @@ describe('PanelOrdenes · paso a entregada', () => {
         }
         finish();
         expect(dialog()?.textContent).toContain('2 órdenes se guardarán como entregadas: OC-1, OC-2.');
+        expect(dialog()?.textContent).not.toContain('recibe un WhatsApp');
         press('Sí, guardar');
         http
           .expectOne('/api/v1/panel/orders/arrivals')

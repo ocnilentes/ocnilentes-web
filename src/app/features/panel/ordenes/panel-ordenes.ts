@@ -78,6 +78,8 @@ export class PanelOrdenes {
   protected readonly deliveredCount = signal(0);
   /** Números de las filas que se van a guardar entregadas: el diálogo de confirmación las nombra. */
   protected readonly pendingDelivered = signal<string[]>([]);
+  /** Cuántas se van a guardar como Lista (las que sí reciben WhatsApp). */
+  protected readonly pendingReady = signal(0);
   protected readonly fecha = signal(this.today);
   protected readonly query = signal('');
   protected readonly saved = signal<LabOrder[]>([]);
@@ -449,6 +451,7 @@ export class PanelOrdenes {
     this.pendingDelivered.set(
       payloads.filter((item) => item.estado === 'ENTREGADA').map((item) => item.payload.numeroOrden),
     );
+    this.pendingReady.set(payloads.length - this.pendingDelivered().length);
     this.errorMessage.set('');
     this.modalError.set('');
     this.savedLocally.set(false);
