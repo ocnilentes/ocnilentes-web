@@ -32,6 +32,8 @@ import { SegmentedOption, SegmentedToggle } from '../../../shared/segmented-togg
 
 interface DraftRow extends OrderFormValue {
   key: string;
+  /** Cómo se guarda al finalizar: Lista (se avisa al paciente) o Entregada (ya la recogió). */
+  estado: OrderStatus;
 }
 
 @Component({
@@ -71,7 +73,13 @@ export class PanelOrdenes {
   protected readonly savedLocally = signal(false);
   protected readonly notices = signal<OrderNotices>({ estado: 'DESCONOCIDO', en: null });
   /** Lo que el gestor lee al finalizar: si los WhatsApp salen ya o cuándo saldrán. */
-  protected readonly noticesMessage = computed(() => noticesMessage(this.notices()));
+  protected readonly noticesMessage = computed(() => noticesMessage(this.notices(), this.deliveredCount()));
+  /** Cuántas del último «Finalizar» se guardaron ya entregadas. */
+  protected readonly deliveredCount = signal(0);
+  /** Números de las filas que se van a guardar entregadas: el diálogo de confirmación las nombra. */
+  protected readonly pendingDelivered = signal<string[]>([]);
+  /** Cuántas se van a guardar como Lista (las que sí reciben WhatsApp). */
+  protected readonly pendingReady = signal(0);
   protected readonly fecha = signal(this.today);
   protected readonly query = signal('');
   protected readonly saved = signal<LabOrder[]>([]);
@@ -190,6 +198,11 @@ export class PanelOrdenes {
     this.drafts.update((rows) => withTrailingBlank(rows.map((row) => (row.key === key ? { ...row, [field]: value } : row))));
   }
 
+  /** Lista o Entregada. Cambiarlo no cuenta como empezar la fila: la fila vacía sigue vacía. */
+  protected updateDraftEstado(key: string, estado: OrderStatus): void {
+    this.drafts.update((rows) => rows.map((row) => (row.key === key ? { ...row, estado } : row)));
+  }
+
   /** Numeración continua: las filas nuevas siguen a las órdenes ya guardadas del día. */
   protected savedRowNumber(id: string): number | undefined {
     return this.savedRowNumbers().get(id);
@@ -228,6 +241,7 @@ export class PanelOrdenes {
       today: this.today,
       registered: this.registeredNumbers(),
       firstRow: this.draftRowNumber(0),
+      activeSlots: this.sellers().map((seller) => seller.casilla),
     });
   }
 
@@ -431,9 +445,13 @@ export class PanelOrdenes {
         this.errorMessage.set(result.error);
         return;
       }
-      payloads.push({ payload: result.payload, estado: 'LISTA' });
+      payloads.push({ payload: result.payload, estado: row.estado ?? 'LISTA' });
     }
     this.pending = payloads;
+    this.pendingDelivered.set(
+      payloads.filter((item) => item.estado === 'ENTREGADA').map((item) => item.payload.numeroOrden),
+    );
+    this.pendingReady.set(payloads.length - this.pendingDelivered().length);
     this.errorMessage.set('');
     this.modalError.set('');
     this.savedLocally.set(false);
@@ -461,6 +479,7 @@ export class PanelOrdenes {
       next: (result) => {
         this.sending.set(false);
         this.notices.set(result.avisos);
+        this.deliveredCount.set(result.entregadas);
         this.drafts.set(initialDrafts());
         this.modal.set('done');
         this.load();
@@ -560,7 +579,18 @@ export function sellerSlotFor(sellers: Seller[], casilla: string): string {
   return sellers.find((seller) => seller.casilla.trim().toLocaleLowerCase('es-CO') === wanted)?.casilla ?? '';
 }
 
-function noticesMessage(notices: OrderNotices): string {
+function noticesMessage(notices: OrderNotices, entregadas: number): string {
+  if (notices.estado === 'NINGUNO') {
+    return 'Se guardaron como entregadas. No se envió ningún WhatsApp.';
+  }
+  const message = listasMessage(notices);
+  if (entregadas <= 0) {
+    return message;
+  }
+  return `${message} ${entregadas === 1 ? 'La entregada no recibe aviso.' : `Las ${entregadas} entregadas no reciben aviso.`}`;
+}
+
+function listasMessage(notices: OrderNotices): string {
   switch (notices.estado) {
     case 'ENVIANDO':
       return 'Los pacientes ya están recibiendo el aviso por WhatsApp.';
@@ -614,5 +644,6 @@ function emptyDraft(): DraftRow {
     tipoLente: '',
     precio: '',
     casilla: '',
+    estado: 'LISTA',
   };
 }

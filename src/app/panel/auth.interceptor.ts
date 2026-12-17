@@ -56,7 +56,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   INVALID_SALE_DATE: 'Falta la fecha de venta o es una fecha futura.',
   INVALID_AMOUNT: 'El precio debe ser un valor entero en pesos.',
   INVALID_STORAGE_SLOT: 'Revisa la casilla: es obligatoria para el vendedor y admite máximo 20 caracteres.',
-  SLOT_REQUIRED: 'Elige el vendedor (su casilla) antes de marcar la orden como entregada.',
+  SLOT_REQUIRED: 'Falta la casilla del vendedor para marcar la orden como entregada. Elige el vendedor que hizo la venta.',
   UNKNOWN_SLOT: 'Esa casilla no es de ningún vendedor activo. Elige el vendedor que hizo la venta.',
   ORDER_LOCKED: 'La orden ya se entregó: su casilla no se puede cambiar.',
   SELLER_SLOT_TAKEN: 'Esa casilla ya es de otro vendedor activo.',
@@ -95,6 +95,9 @@ const ORDER_ERRORS = new Set([
   'INVALID_PHONE',
   'INVALID_AMOUNT',
   'INVALID_STORAGE_SLOT',
+  'INVALID_STATUS',
+  'SLOT_REQUIRED',
+  'UNKNOWN_SLOT',
 ]);
 
 interface ApiErrorBody {

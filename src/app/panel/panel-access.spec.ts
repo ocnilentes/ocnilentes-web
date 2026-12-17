@@ -129,6 +129,19 @@ describe('orderSheetIssues', () => {
     expect(issues[0].message).toBe('Fila 2 (orden oc-1): ya la escribiste en esta hoja.');
     expect(issues[1].message).toBe('Fila 3 (orden OC-3): ya está registrada en las órdenes de hoy.');
   });
+
+  it('asks a delivered row for the slot of an active seller, only when the sellers are known', () => {
+    const entregada = (key: string, casilla: string) => ({ ...row(key, { casilla }), estado: 'ENTREGADA' as const });
+    const rows = [entregada('1', ''), entregada('2', '5'), entregada('3', 'a4'), row('4', { casilla: '5' })];
+    expect(orderSheetIssues(rows, { today, activeSlots: ['4', 'A4'] }).map((issue) => issue.message)).toEqual([
+      'Fila 1 (orden OC-1): falta la casilla para guardarla como entregada.',
+      'Fila 2 (orden OC-2): la casilla 5 no es de un vendedor activo.',
+    ]);
+    // Sin la lista de vendedores solo se exige que tenga casilla: el servidor la valida.
+    expect(orderSheetIssues(rows, { today }).map((issue) => [issue.key, issue.fields])).toEqual([['1', ['casilla']]]);
+    // Elegir Entregada en una fila vacía no la empieza.
+    expect(orderSheetIssues([{ key: '9', ...blank, estado: 'ENTREGADA' }], { today })).toEqual([]);
+  });
 });
 
 describe('panel access', () => {

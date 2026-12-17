@@ -110,6 +110,7 @@ export interface WireNewOrder {
   cost?: number;
   price: number;
   storageSlot: string;
+  status?: WireOrderStatus;
 }
 
 export interface WireScheduleBlock {
@@ -279,6 +280,8 @@ export function newOrderToWire(orden: CreateOrderRequest): WireNewOrder {
     ...(orden.costo !== null ? { cost: orden.costo } : {}),
     price: orden.precio,
     storageSlot: orden.casilla,
+    // Solo la entregada lleva estado: sin él el servidor la guarda lista y avisa al paciente.
+    ...(orden.estado === 'ENTREGADA' ? { status: 'DELIVERED' as const } : {}),
   };
 }
 

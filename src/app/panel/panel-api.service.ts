@@ -61,6 +61,7 @@ const NOTICE_STATUS: Record<string, ArrivalsResult['avisos']['estado']> = {
   SENDING: 'ENVIANDO',
   SCHEDULED: 'PROGRAMADOS',
   DISABLED: 'APAGADOS',
+  NONE: 'NINGUNO',
 };
 
 /** Cliente del panel. Habla el contrato en inglés de Agendify y entrega modelos en español. */
@@ -178,13 +179,14 @@ export class PanelApi {
   /** «Finalizar» de la hoja del día: todo o nada. */
   arriveOrders(ordenes: CreateOrderRequest[]): Observable<ArrivalsResult> {
     return this.http
-      .post<{ received: number; noticeStatus?: string; noticesAt?: string | null }>(
+      .post<{ received: number; delivered?: number; noticeStatus?: string; noticesAt?: string | null }>(
         `${this.base}/panel/orders/arrivals`,
         { orders: ordenes.map(newOrderToWire) },
       )
       .pipe(
         map((body) => ({
           recibidas: body.received,
+          entregadas: body.delivered ?? 0,
           avisos: {
             estado: NOTICE_STATUS[body.noticeStatus ?? ''] ?? 'DESCONOCIDO',
             en: body.noticesAt ?? null,

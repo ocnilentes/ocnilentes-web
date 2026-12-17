@@ -100,6 +100,8 @@ export interface CreateOrderRequest {
   costo: number | null;
   precio: number;
   casilla: string;
+  /** ENTREGADA: el paciente ya la recogió; se guarda entregada y sin aviso. Sin estado = LISTA. */
+  estado?: OrderStatus;
 }
 
 export interface UpdateOrderRequest {
@@ -118,15 +120,18 @@ export interface OrderQuery {
 /**
  * Cuándo salen los WhatsApp de las órdenes recién guardadas. ENVIANDO: ya. PROGRAMADOS: en `en`
  * (hora de Bogotá, «2026-12-07T08:00:00»), porque es domingo, festivo o fuera de horario.
- * APAGADOS: el servidor no envía avisos. DESCONOCIDO: el servidor no lo dijo.
+ * APAGADOS: el servidor no envía avisos. NINGUNO: todas se guardaron entregadas, no hay a quién avisar.
+ * DESCONOCIDO: el servidor no lo dijo.
  */
 export interface OrderNotices {
-  estado: 'ENVIANDO' | 'PROGRAMADOS' | 'APAGADOS' | 'DESCONOCIDO';
+  estado: 'ENVIANDO' | 'PROGRAMADOS' | 'APAGADOS' | 'NINGUNO' | 'DESCONOCIDO';
   en: string | null;
 }
 
 export interface ArrivalsResult {
   recibidas: number;
+  /** Cuántas de las recibidas se guardaron ya entregadas (sin aviso). */
+  entregadas: number;
   avisos: OrderNotices;
 }
 
