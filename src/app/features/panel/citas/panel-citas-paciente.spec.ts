@@ -389,6 +389,41 @@ describe('PanelCitas · paciente por cédula', () => {
     http.expectNone(LOOKUP);
   });
 
+  it('drops the searches of a row that an overlapped load restores', () => {
+    setup();
+    const date = root.querySelector('input[type="date"]') as HTMLInputElement;
+    for (const day of ['2026-12-22', '2026-12-23']) {
+      date.value = day;
+      date.dispatchEvent(new Event('change'));
+    }
+    http.match((r) => r.url === '/api/v1/panel/schedule-blocks').forEach((r) => r.flush([]));
+    const [first, second] = http.match((r) => r.url === APPOINTMENTS);
+    // La primera respuesta muestra la grilla mientras la segunda sigue en camino.
+    answer([], first);
+    type('Cédula', '1012345678', '08:20');
+    wait();
+    const running = http.expectOne(LOOKUP);
+    type('Cédula', '1099999999', '08:40');
+    answer([{ ...SAVED, date: '2026-12-23' }], second);
+    expect(field('Cédula', '08:20').value).toBe('52000111');
+    if (!running.cancelled) {
+      answer(ANA, running);
+    }
+    expect(notice('08:20')).toBe('');
+    expect(button('Usar datos', '08:20')).toBeUndefined();
+    expect(row('08:20')).toEqual(['Marta Ruiz', '3205554433']);
+    wait();
+    http.expectNone(LOOKUP);
+  });
+
+  it('does not send a paused search after the session is lost', () => {
+    setup();
+    type('Cédula', '1012345678');
+    TestBed.inject(SessionStore).clear();
+    vi.advanceTimersByTime(600);
+    http.expectNone(LOOKUP);
+  });
+
   it('cancels the searches when the component is destroyed', () => {
     setup();
     type('Cédula', '1012345678');

@@ -255,6 +255,8 @@ export class PanelCitas {
       merge(timer(LOOKUP_DEBOUNCE_MS), this.cedulaBlur.pipe(filter((row) => row === key)))
         .pipe(
           take(1),
+          // La sesión pudo perderse durante la pausa.
+          filter(() => this.canEdit()),
           tap(() => this.patchDraft(key, () => ({ busqueda: { estado: 'buscando' } }))),
           switchMap(() => this.api.lookupPatient(cedula)),
         )
@@ -410,6 +412,7 @@ export class PanelCitas {
   }
 
   private resetDrafts(): void {
+    this.cancelLookups();
     const next: Record<string, RowDraft> = {};
     for (const day of this.days()) {
       for (const line of day.lines) {
