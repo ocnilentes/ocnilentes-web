@@ -73,7 +73,7 @@ export function clearAutofill(
 
 export function patientNotice(
   busqueda: LookupState | null,
-  fila: Omit<PatientFields, 'auto'>,
+  fila: Omit<PatientFields, 'auto'> & Partial<PatientFields>,
 ): PatientNotice | null {
   if (!busqueda) {
     return null;
@@ -104,6 +104,9 @@ export function patientNotice(
     texto += ' · falta el celular';
   } else if (fila.telefonoPorConfirmar) {
     texto += ' · falta confirmar el celular';
+  } else if (fila.auto?.telefono) {
+    // El bot guarda el último WhatsApp que usó esa cédula: puede ser de un familiar.
+    texto += ' · confirma el celular';
   }
   return { tono: 'registrado', texto, reemplazable: false };
 }

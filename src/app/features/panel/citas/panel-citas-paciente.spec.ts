@@ -129,7 +129,7 @@ describe('PanelCitas · paciente por cédula', () => {
     expect(request.request.body).toEqual({ documentNumber: '1012345678' });
     answer(ANA, request);
     expect(row()).toEqual(['Ana Pérez', '3001234567']);
-    expect(notice()).toBe('✓ Paciente registrado');
+    expect(notice()).toBe('✓ Paciente registrado · confirma el celular');
     expect(useButton()).toBeNull();
     expect(field('Nombre').classList).toContain('autocompletado');
     http.expectNone(APPOINTMENTS);
@@ -151,7 +151,7 @@ describe('PanelCitas · paciente por cédula', () => {
     blur();
     wait();
     http.expectNone(LOOKUP);
-    expect(notice()).toBe('✓ Paciente registrado');
+    expect(notice()).toBe('✓ Paciente registrado · confirma el celular');
   });
 
   it('does not search an invalid document nor the one already saved', () => {
@@ -215,6 +215,16 @@ describe('PanelCitas · paciente por cédula', () => {
     wait();
     answer(ANA);
     expect(row()).toEqual(['ana perez', '3001234567']);
+    expect(notice()).toBe('✓ Paciente registrado · confirma el celular');
+  });
+
+  it('does not ask to confirm a phone written by hand', () => {
+    setup();
+    type('Teléfono', '300 123 4567');
+    type('Cédula', '1012345678');
+    wait();
+    answer(ANA);
+    expect(row()).toEqual(['Ana Pérez', '300 123 4567']);
     expect(notice()).toBe('✓ Paciente registrado');
   });
 
@@ -282,7 +292,7 @@ describe('PanelCitas · paciente por cédula', () => {
     useButton()!.click();
     fixture.detectChanges();
     expect(row()).toEqual(['Ana Pérez', '3001234567']);
-    expect(notice()).toBe('✓ Paciente registrado');
+    expect(notice()).toBe('✓ Paciente registrado · confirma el celular');
     expect(useButton()).toBeNull();
     expect(document.activeElement).toBe(field('Nombre'));
   });
