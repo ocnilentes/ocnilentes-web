@@ -28,9 +28,19 @@ describe('patient lookup', () => {
   });
 
   it('fills the empty fields and clears only what it filled', () => {
-    const filled = fillPatient({ nombre: '', telefono: '3110000000', auto: {} }, ANA);
-    expect(filled).toEqual({ nombre: 'Ana Pérez', telefono: '3110000000', auto: { nombre: true } });
-    expect(clearAutofill(filled)).toEqual({ nombre: '', telefono: '3110000000', auto: {} });
+    const filled = fillPatient({ nombre: '', telefono: '300 123 4567', auto: {} }, ANA);
+    expect(filled).toMatchObject({ nombre: 'Ana Pérez', telefono: '300 123 4567' });
+    expect(clearAutofill(filled)).toMatchObject({ nombre: '', telefono: '300 123 4567' });
+  });
+
+  it('fills nothing when something written belongs to someone else', () => {
+    for (const fila of [
+      { nombre: 'Luis', telefono: '' },
+      { nombre: '', telefono: '3110000000' },
+    ]) {
+      expect(fillPatient({ ...fila, auto: {} }, ANA)).toMatchObject({ ...fila, auto: {} });
+      expect(text(fila)).toBe('✓ Registrado como Ana Pérez');
+    }
   });
 
   it('keeps the written phone when replacing with a patient without phone', () => {

@@ -5,11 +5,16 @@ import { displayPhone } from './panel-wire';
 export type LookupState =
   { estado: 'buscando' } | { estado: 'listo'; paciente: PatientLookup } | { estado: 'error' };
 
-/** Datos de la fila que se pueden autocompletar. `auto`: los que puso la búsqueda y nadie editó. */
+/**
+ * Datos de la fila que se pueden autocompletar. `auto`: los que puso la búsqueda y nadie editó; la
+ * marca sigue mientras el campo espera, vacío, la búsqueda de la cédula corregida.
+ */
 export interface PatientFields {
   nombre: string;
   telefono: string;
   auto: { nombre?: boolean; telefono?: boolean };
+  /** El teléfono ya estaba cuando se puso el nombre de un paciente sin celular: puede ser de otro. */
+  telefonoPorConfirmar?: boolean;
 }
 
 export interface PatientNotice {
@@ -19,7 +24,10 @@ export interface PatientNotice {
   reemplazable: boolean;
 }
 
-/** Pone los datos del paciente en los campos vacíos; con `reemplazar`, también sobre lo escrito. */
+/**
+ * Pone los datos del paciente en los campos vacíos; con `reemplazar`, también sobre lo escrito. Si
+ * algo escrito es de otra persona no llena nada: una fila nunca mezcla datos de dos pacientes.
+ */
 export function fillPatient(
   fila: PatientFields,
   paciente: PatientLookup,
@@ -29,7 +37,11 @@ export function fillPatient(
     nombre: fila.nombre,
     telefono: fila.telefono,
     auto: { ...fila.auto },
+    telefonoPorConfirmar: fila.telefonoPorConfirmar,
   };
+  if (!reemplazar && conflicts(fila, paciente)) {
+    return next;
+  }
   for (const campo of ['nombre', 'telefono'] as const) {
     const valor = paciente[campo];
     if (valor && valor !== fila[campo] && (reemplazar || !fila[campo].trim())) {
@@ -37,21 +49,31 @@ export function fillPatient(
       next.auto[campo] = true;
     }
   }
+  if (next.nombre !== fila.nombre && !paciente.telefono) {
+    next.telefonoPorConfirmar = !!fila.telefono.trim();
+  }
   return next;
 }
 
-/** Quita lo autocompletado que nadie editó. Lo escrito a mano se queda. */
-export function clearAutofill(fila: PatientFields): PatientFields {
+/**
+ * Quita lo autocompletado que nadie editó; lo escrito a mano se queda. Con `guardado`, en su lugar
+ * vuelven los datos de la cita.
+ */
+export function clearAutofill(
+  fila: PatientFields,
+  guardado?: { nombre: string; telefono: string },
+): PatientFields {
   return {
-    nombre: fila.auto.nombre ? '' : fila.nombre,
-    telefono: fila.auto.telefono ? '' : fila.telefono,
-    auto: {},
+    nombre: fila.auto.nombre ? (guardado?.nombre ?? '') : fila.nombre,
+    telefono: fila.auto.telefono ? (guardado?.telefono ?? '') : fila.telefono,
+    auto: guardado ? {} : fila.auto,
+    telefonoPorConfirmar: false,
   };
 }
 
 export function patientNotice(
   busqueda: LookupState | null,
-  fila: { nombre: string; telefono: string },
+  fila: Omit<PatientFields, 'auto'>,
 ): PatientNotice | null {
   if (!busqueda) {
     return null;
@@ -70,22 +92,28 @@ export function patientNotice(
   if (!paciente.encontrado) {
     return { tono: 'nuevo', texto: 'Paciente nuevo', reemplazable: false };
   }
-  if (
-    differs(fila.nombre, paciente.nombre, sameName) ||
-    differs(fila.telefono, paciente.telefono, samePhone)
-  ) {
+  if (conflicts(fila, paciente)) {
     return {
       tono: 'registrado',
       texto: `✓ Registrado como ${paciente.nombre}`,
       reemplazable: true,
     };
   }
-  const faltaCelular = !paciente.telefono && !fila.telefono.trim();
-  return {
-    tono: 'registrado',
-    texto: faltaCelular ? '✓ Paciente registrado · falta el celular' : '✓ Paciente registrado',
-    reemplazable: false,
-  };
+  let texto = '✓ Paciente registrado';
+  if (!paciente.telefono && !fila.telefono.trim()) {
+    texto += ' · falta el celular';
+  } else if (fila.telefonoPorConfirmar) {
+    texto += ' · falta confirmar el celular';
+  }
+  return { tono: 'registrado', texto, reemplazable: false };
+}
+
+/** Lo escrito en la fila es de otra persona. */
+function conflicts(fila: Omit<PatientFields, 'auto'>, paciente: PatientLookup): boolean {
+  return (
+    differs(fila.nombre, paciente.nombre, sameName) ||
+    differs(fila.telefono, paciente.telefono, samePhone)
+  );
 }
 
 /** Solo hay diferencia si los dos lados tienen algo. */

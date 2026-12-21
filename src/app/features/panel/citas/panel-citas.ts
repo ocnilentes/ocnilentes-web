@@ -227,6 +227,7 @@ export class PanelCitas {
       error: '',
       // Lo que alguien edita deja de ser autocompletado: ya no se borra al corregir la cédula.
       auto: { ...draft.auto, [field]: false },
+      telefonoPorConfirmar: field !== 'telefono' && draft.telefonoPorConfirmar,
     }));
   }
 
@@ -240,15 +241,12 @@ export class PanelCitas {
       return;
     }
     this.cancelLookup(key);
-    this.patchDraft(key, clearAutofill);
-    if (cita && cedula === normalizeCedula(cita.cedula)) {
-      // Volvió a la cédula guardada: sus datos ya están en la cita.
-      this.patchDraft(key, (draft) => ({
-        nombre: draft.nombre || cita.nombre,
-        telefono: draft.telefono || cita.telefono,
-      }));
+    if (cita && (!cedula || cedula === normalizeCedula(cita.cedula))) {
+      // Volvió a la cédula guardada, o la vació: sin los datos de la cita, una fila vacía la borraría.
+      this.patchDraft(key, (draft) => clearAutofill(draft, cita));
       return;
     }
+    this.patchDraft(key, (draft) => clearAutofill(draft));
     if (!this.canEdit() || this.example() || cedulaError(cedula)) {
       return;
     }
@@ -265,6 +263,8 @@ export class PanelCitas {
             this.patchDraft(key, (draft) => ({
               ...fillPatient(draft, paciente),
               busqueda: { estado: 'listo', paciente },
+              // «Escribe nombre…» ya no aplica si la búsqueda trajo los datos.
+              error: paciente.encontrado ? '' : draft.error,
             })),
           error: () => this.patchDraft(key, () => ({ busqueda: { estado: 'error' } })),
         }),
@@ -274,6 +274,11 @@ export class PanelCitas {
   /** Al salir del campo se busca de una vez, si la búsqueda aún estaba en pausa. */
   protected lookupNow(fecha: string, hora: string): void {
     this.cedulaBlur.next(rowKey(fecha, hora));
+  }
+
+  protected autofilled(fecha: string, hora: string, field: 'nombre' | 'telefono'): boolean {
+    const draft = this.draft(fecha, hora);
+    return !!draft.auto[field] && !!draft[field];
   }
 
   protected notice(fecha: string, hora: string): PatientNotice | null {

@@ -202,8 +202,72 @@ describe('PanelCitas · paciente por cédula', () => {
     wait();
     type('Nombre', 'Pedro');
     answer(ANA);
-    expect(row()).toEqual(['Pedro', '3001234567']);
+    // Tampoco llena el teléfono: la fila quedaría con datos de dos personas.
+    expect(row()).toEqual(['Pedro', '']);
     expect(notice()).toBe('✓ Registrado como Ana Pérez');
+    expect(useButton()).not.toBeNull();
+  });
+
+  it('fills the empty fields when what is written matches the patient', () => {
+    setup();
+    type('Nombre', 'ana perez');
+    type('Cédula', '1012345678');
+    wait();
+    answer(ANA);
+    expect(row()).toEqual(['ana perez', '3001234567']);
+    expect(notice()).toBe('✓ Paciente registrado');
+  });
+
+  it('asks to confirm the kept phone when «Usar datos» brings none', () => {
+    setup();
+    type('Cédula', '1012345678', '08:20');
+    wait();
+    answer({ ...ANA, phone: null });
+    expect(notice('08:20')).toBe('✓ Registrado como Ana Pérez');
+    button('Usar datos', '08:20').click();
+    fixture.detectChanges();
+    expect(row('08:20')).toEqual(['Ana Pérez', '3205554433']);
+    expect(notice('08:20')).toBe('✓ Paciente registrado · falta confirmar el celular');
+    type('Observación', 'Control', '08:20');
+    expect(notice('08:20')).toContain('falta confirmar el celular');
+    type('Teléfono', '3001234567', '08:20');
+    expect(notice('08:20')).toBe('✓ Paciente registrado');
+  });
+
+  it('cannot save a corrected document with the autofill of the previous one', () => {
+    setup();
+    type('Cédula', '1012345678');
+    wait();
+    answer(ANA);
+    type('Cédula', '1012345679');
+    const tryToSave = () => {
+      button('Guardar').click();
+      fixture.detectChanges();
+      http.expectNone((r) => r.url === APPOINTMENTS);
+      expect(root.querySelector('.row-error')?.textContent).toContain('Escribe nombre');
+    };
+    // En la pausa y con la petición en curso.
+    tryToSave();
+    wait();
+    expect(notice()).toBe('Buscando…');
+    tryToSave();
+    answer(LUIS);
+    expect(row()).toEqual(['Luis Gómez', '3119998877']);
+    expect(root.querySelector('.row-error')).toBeNull();
+  });
+
+  it('does not delete a saved appointment when only the document is emptied', () => {
+    setup();
+    type('Cédula', '1012345678', '08:20');
+    wait();
+    answer(ANA);
+    button('Usar datos', '08:20').click();
+    fixture.detectChanges();
+    type('Cédula', '101234567', '08:20');
+    type('Cédula', '', '08:20');
+    expect(row('08:20')).toEqual(['Marta Ruiz', '3205554433']);
+    button('Guardar', '08:20').click();
+    http.expectNone((r) => r.method === 'DELETE');
   });
 
   it('replaces name and phone with «Usar datos»', () => {
