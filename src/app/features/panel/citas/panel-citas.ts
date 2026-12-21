@@ -1,30 +1,47 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Observable, Subject, Subscription, filter, merge, switchMap, take, tap, timer } from 'rxjs';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Appointment, Asistencia, Consultorio, ScheduleBlock } from '../../../panel/panel.models';
 import { blockFor, blockScheduleLabel } from '../../../panel/schedule-blocks';
 import { PanelApi } from '../../../panel/panel-api.service';
 import {
+  LookupState,
+  PatientFields,
+  PatientNotice,
+  clearAutofill,
+  fillPatient,
+  patientNotice,
+} from '../../../panel/patient-lookup';
+import {
   demoAppointments,
   forgetDemoAppointment,
   rememberDemoAppointment,
   replaceDemoAppointment,
 } from '../../../panel/demo-appointments';
-import { agendaRows, normalizeCedula, planRowSave, weekdayLabel } from '../../../panel/appointment-schedule';
+import {
+  agendaRows,
+  cedulaError,
+  normalizeCedula,
+  planRowSave,
+  weekdayLabel,
+} from '../../../panel/appointment-schedule';
 import { bogotaToday, canEditAppointments, consultorioOf } from '../../../panel/panel-access';
 import { apiErrorMessage, serverUnavailable } from '../../../panel/auth.interceptor';
 import { ASISTENCIA_OPTIONS, asistenciaLabel, attendanceTone, formatIsoDate } from '../../../panel/panel-text';
 import { SessionStore } from '../../../panel/session.store';
 
-interface RowDraft {
-  nombre: string;
+/** Pausa al escribir la cédula antes de buscar al paciente. */
+const LOOKUP_DEBOUNCE_MS = 600;
+
+interface RowDraft extends PatientFields {
   cedula: string;
-  telefono: string;
   observacion: string;
   asistencia: Asistencia | '';
   error: string;
   saving: boolean;
+  /** Búsqueda del paciente por la cédula de la fila; null si no hay aviso que mostrar. */
+  busqueda: LookupState | null;
 }
 
 interface SheetLine {
@@ -50,6 +67,8 @@ const EMPTY_DRAFT: RowDraft = {
   asistencia: '',
   error: '',
   saving: false,
+  auto: {},
+  busqueda: null,
 };
 
 @Component({
@@ -111,7 +130,13 @@ export class PanelCitas {
     ];
   });
 
+  /** Búsquedas de paciente en curso (o en pausa), una por fila. */
+  private readonly lookups = new Map<string, Subscription>();
+  /** Fila cuya cédula perdió el foco: se busca sin esperar la pausa. */
+  private readonly cedulaBlur = new Subject<string>();
+
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.cancelLookups());
     this.consultorio.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.load());
     this.load();
   }
@@ -196,12 +221,73 @@ export class PanelCitas {
   }
 
   protected setField(fecha: string, hora: string, field: 'nombre' | 'cedula' | 'telefono' | 'observacion' | 'asistencia', event: Event): void {
-    const key = rowKey(fecha, hora);
     const value = (event.target as HTMLInputElement).value;
-    this.drafts.update((current) => ({
-      ...current,
-      [key]: { ...(current[key] ?? EMPTY_DRAFT), [field]: value, error: '' },
+    this.patchDraft(rowKey(fecha, hora), (draft) => ({
+      [field]: value,
+      error: '',
+      // Lo que alguien edita deja de ser autocompletado: ya no se borra al corregir la cédula.
+      auto: { ...draft.auto, [field]: false },
     }));
+  }
+
+  /** Al cambiar la cédula se descarta lo del paciente anterior y se programa la búsqueda del nuevo. */
+  protected setCedula(fecha: string, hora: string, cita: Appointment | null, event: Event): void {
+    const key = rowKey(fecha, hora);
+    const previous = normalizeCedula(this.draft(fecha, hora).cedula);
+    this.setField(fecha, hora, 'cedula', event);
+    const cedula = normalizeCedula(this.draft(fecha, hora).cedula);
+    if (cedula === previous) {
+      return;
+    }
+    this.cancelLookup(key);
+    this.patchDraft(key, clearAutofill);
+    if (cita && cedula === normalizeCedula(cita.cedula)) {
+      // Volvió a la cédula guardada: sus datos ya están en la cita.
+      this.patchDraft(key, (draft) => ({
+        nombre: draft.nombre || cita.nombre,
+        telefono: draft.telefono || cita.telefono,
+      }));
+      return;
+    }
+    if (!this.canEdit() || this.example() || cedulaError(cedula)) {
+      return;
+    }
+    this.lookups.set(
+      key,
+      merge(timer(LOOKUP_DEBOUNCE_MS), this.cedulaBlur.pipe(filter((row) => row === key)))
+        .pipe(
+          take(1),
+          tap(() => this.patchDraft(key, () => ({ busqueda: { estado: 'buscando' } }))),
+          switchMap(() => this.api.lookupPatient(cedula)),
+        )
+        .subscribe({
+          next: (paciente) =>
+            this.patchDraft(key, (draft) => ({
+              ...fillPatient(draft, paciente),
+              busqueda: { estado: 'listo', paciente },
+            })),
+          error: () => this.patchDraft(key, () => ({ busqueda: { estado: 'error' } })),
+        }),
+    );
+  }
+
+  /** Al salir del campo se busca de una vez, si la búsqueda aún estaba en pausa. */
+  protected lookupNow(fecha: string, hora: string): void {
+    this.cedulaBlur.next(rowKey(fecha, hora));
+  }
+
+  protected notice(fecha: string, hora: string): PatientNotice | null {
+    const draft = this.draft(fecha, hora);
+    return patientNotice(draft.busqueda, draft);
+  }
+
+  /** «Usar datos»: reemplaza lo escrito por lo registrado. */
+  protected usePatient(fecha: string, hora: string): void {
+    this.patchDraft(rowKey(fecha, hora), (draft) =>
+      draft.busqueda?.estado === 'listo'
+        ? { ...fillPatient(draft, draft.busqueda.paciente, true), error: '' }
+        : {},
+    );
   }
 
   protected save(fecha: string, hora: string, cita: Appointment | null): void {
@@ -231,7 +317,8 @@ export class PanelCitas {
     if (!request) {
       return;
     }
-    this.drafts.update((current) => ({ ...current, [key]: { ...current[key], saving: true, error: '' } }));
+    this.cancelLookup(key);
+    this.patchDraft(key, () => ({ saving: true, error: '' }));
     request.subscribe({
       next: () => {
         this.load();
@@ -291,6 +378,25 @@ export class PanelCitas {
     return saved || pending;
   }
 
+  private patchDraft(key: string, change: (draft: RowDraft) => Partial<RowDraft>): void {
+    this.drafts.update((current) => {
+      const draft = current[key] ?? EMPTY_DRAFT;
+      return { ...current, [key]: { ...draft, ...change(draft) } };
+    });
+  }
+
+  /** Corta la pausa o la petición de la fila y quita su aviso. */
+  private cancelLookup(key: string): void {
+    this.lookups.get(key)?.unsubscribe();
+    this.lookups.delete(key);
+    this.patchDraft(key, () => ({ busqueda: null }));
+  }
+
+  private cancelLookups(): void {
+    this.lookups.forEach((lookup) => lookup.unsubscribe());
+    this.lookups.clear();
+  }
+
   private setDraftError(key: string, message: string): void {
     this.drafts.update((current) => ({
       ...current,
@@ -313,6 +419,8 @@ export class PanelCitas {
           asistencia: line.cita?.asistencia ?? '',
           error: '',
           saving: false,
+          auto: {},
+          busqueda: null,
         };
       }
     }
@@ -320,6 +428,7 @@ export class PanelCitas {
   }
 
   private load(): void {
+    this.cancelLookups();
     const usuario = this.usuario();
     const consultorio = this.activeConsultorio();
     if (!usuario) {
