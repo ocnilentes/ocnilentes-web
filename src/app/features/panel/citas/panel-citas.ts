@@ -1,5 +1,5 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { Observable, Subject, Subscription, filter, merge, switchMap, take, tap, timer } from 'rxjs';
+import { Observable, Subject, Subscription, delay, filter, merge, switchMap, take, tap, timer } from 'rxjs';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Appointment, Asistencia, Consultorio, ScheduleBlock } from '../../../panel/panel.models';
@@ -33,6 +33,11 @@ import { SessionStore } from '../../../panel/session.store';
 
 /** Pausa al escribir la cédula antes de buscar al paciente. */
 const LOOKUP_DEBOUNCE_MS = 600;
+/**
+ * Espera al salir de la cédula. El campo pierde el foco al presionar un botón: si el aviso saliera ya,
+ * la fila crecería y el botón se correría antes de soltar, y ese clic se perdería.
+ */
+const LOOKUP_BLUR_MS = 300;
 
 interface RowDraft extends PatientFields {
   cedula: string;
@@ -132,7 +137,7 @@ export class PanelCitas {
 
   /** Búsquedas de paciente en curso (o en pausa), una por fila. */
   private readonly lookups = new Map<string, Subscription>();
-  /** Fila cuya cédula perdió el foco: se busca sin esperar la pausa. */
+  /** Fila cuya cédula perdió el foco: se acorta la pausa. */
   private readonly cedulaBlur = new Subject<string>();
 
   constructor() {
@@ -252,7 +257,13 @@ export class PanelCitas {
     }
     this.lookups.set(
       key,
-      merge(timer(LOOKUP_DEBOUNCE_MS), this.cedulaBlur.pipe(filter((row) => row === key)))
+      merge(
+        timer(LOOKUP_DEBOUNCE_MS),
+        this.cedulaBlur.pipe(
+          filter((row) => row === key),
+          delay(LOOKUP_BLUR_MS),
+        ),
+      )
         .pipe(
           take(1),
           // La sesión pudo perderse durante la pausa.
@@ -273,7 +284,7 @@ export class PanelCitas {
     );
   }
 
-  /** Al salir del campo se busca de una vez, si la búsqueda aún estaba en pausa. */
+  /** Al salir del campo se busca a los 300 ms, o antes si a la pausa le quedaba menos. */
   protected lookupNow(fecha: string, hora: string): void {
     this.cedulaBlur.next(rowKey(fecha, hora));
   }

@@ -138,10 +138,47 @@ describe('PanelCitas · paciente por cédula', () => {
     );
   });
 
-  it('searches at once on blur and never twice for the same document', () => {
+  it('changes nothing until 300 ms after the blur, so a click under way is not lost', () => {
     setup();
     type('Cédula', '1012345678');
     blur();
+    wait(299);
+    expect(notice()).toBe('');
+    http.expectNone(LOOKUP);
+    wait(1);
+    expect(notice()).toBe('Buscando…');
+    answer(ANA);
+  });
+
+  it('does not make the pause longer when the blur comes near its end', () => {
+    setup();
+    type('Cédula', '1012345678');
+    wait(500);
+    blur();
+    wait(100);
+    answer(ANA);
+    wait(2000);
+    http.expectNone(LOOKUP);
+  });
+
+  it('does not search when the row is saved right after the blur', () => {
+    setup();
+    type('Nombre', 'Ana');
+    type('Teléfono', '3001234567');
+    type('Cédula', '1012345678');
+    blur();
+    button('Guardar').click();
+    wait(2000);
+    http.expectNone(LOOKUP);
+    http.expectOne((r) => r.url === APPOINTMENTS && r.method === 'POST').flush({});
+    answerLoad();
+  });
+
+  it('never searches twice for the same document', () => {
+    setup();
+    type('Cédula', '1012345678');
+    blur();
+    wait(300);
     const request = http.expectOne(LOOKUP);
     wait(2000);
     blur();
