@@ -69,6 +69,13 @@ export interface AppointmentQuery {
   consultorio?: Consultorio;
 }
 
+/** Paciente buscado por cédula. Sin registro, o sin celular guardado, el dato llega vacío. */
+export interface PatientLookup {
+  encontrado: boolean;
+  nombre: string;
+  telefono: string;
+}
+
 export interface LabOrder {
   id: string;
   numeroOrden: string;

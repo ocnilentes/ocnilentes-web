@@ -24,6 +24,7 @@ import {
   OrdersSummary,
   PanelRole,
   PanelUser,
+  PatientLookup,
   PublicOrderStatus,
   ScheduleBlock,
   StaffRole,
@@ -81,6 +82,13 @@ export interface WireAppointment {
   notes: string | null;
   attendance: Asistencia | null;
   origin?: AppointmentOrigin;
+}
+
+/** Respuesta de `/panel/patients/lookup`. */
+export interface WirePatientLookup {
+  found: boolean;
+  patientName: string | null;
+  phone: string | null;
 }
 
 export interface WireOrder {
@@ -255,6 +263,14 @@ export function appointmentCreateToWire(cita: CreateAppointmentRequest) {
     time: cita.hora,
     office: cita.consultorio,
     ...appointmentUpdateToWire(cita),
+  };
+}
+
+export function patientLookupFromWire(body: WirePatientLookup): PatientLookup {
+  return {
+    encontrado: body.found,
+    nombre: body.patientName ?? '',
+    telefono: displayPhone(body.phone),
   };
 }
 
