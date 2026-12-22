@@ -718,6 +718,128 @@ describe('PanelCitas · paciente por cédula', () => {
       expectWrite({ patientName: 'Pedro Prueba' });
     });
 
+    it('starts the 800 ms again when a reload shows the conflict anew', () => {
+      const { other, search } = saveTwoRows();
+      answer(ANA, search);
+      wait(700);
+      other.flush({});
+      answerLoad([SAVED]);
+      wait(799);
+      save();
+      http.expectNone(isWrite);
+      wait(1);
+      save();
+      expectWrite({ patientName: 'Pedro Prueba' });
+    });
+
+    it('protects from a reload the row whose save was held by the 800 ms', () => {
+      setup();
+      fill('Rosa Díaz', '3001112233', '09:00', '1099999999');
+      wait();
+      answer(500);
+      save('09:00');
+      const other = http.expectOne(isWrite);
+      fill('Pedro Prueba', '3110000000');
+      wait();
+      // Conflicto de la búsqueda normal: hasta aquí nadie había pulsado Guardar en la fila.
+      answer(ANA);
+      save();
+      http.expectNone(isWrite);
+      other.flush({});
+      answerLoad([SAVED]);
+      expect(row()).toEqual(['Pedro Prueba', '3110000000']);
+      expect(error()).toContain(CONFLICT);
+    });
+
+    describe('desplazamiento hasta el mensaje', () => {
+      const scroll = vi.fn();
+      const box = (left: number, top: number, right: number, bottom: number) =>
+        ({ left, top, right, bottom }) as DOMRect;
+
+      beforeEach(() => {
+        scroll.mockClear();
+        Element.prototype.scrollIntoView = scroll;
+      });
+
+      afterEach(() => {
+        vi.restoreAllMocks();
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+        root.remove();
+      });
+
+      /** Conflicto en 08:00 con el foco en `focused` y su Guardar en `place`; tabla de 300 × 500. */
+      function conflict(focused: () => HTMLElement, place: DOMRect, line = () => place): void {
+        setup();
+        document.body.append(root);
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+          this: Element,
+        ) {
+          if (this.matches('.table-scroll')) {
+            return box(0, 0, 300, 500);
+          }
+          if (this.matches('tr')) {
+            return line();
+          }
+          return this.matches('th') ? box(0, 0, 300, 40) : place;
+        });
+        fill('Pedro Prueba', '3110000000');
+        save();
+        focused().focus();
+        answer(ANA);
+        expect(error()).toContain(CONFLICT);
+      }
+
+      const VISIBLE = box(200, 450, 290, 490);
+
+      it('moves just enough while the person is still in the row', () => {
+        conflict(() => button('Guardando…'), VISIBLE);
+        expect(scroll).toHaveBeenCalledTimes(1);
+        expect(scroll).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+        expect(scroll.mock.contexts[0]).toBe(root.querySelector('.row-error'));
+      });
+
+      it('does not move when the person is already in another row', () => {
+        conflict(() => field('Nombre', '16:20'), VISIBLE);
+        expect(scroll).not.toHaveBeenCalled();
+      });
+
+      it('keeps the row in use where it was when the message grows above it', () => {
+        conflict(
+          () => field('Nombre', '16:20'),
+          VISIBLE,
+          // La fila en uso baja 220 px al aparecer el mensaje.
+          () => box(0, root.querySelector('.row-error') ? 420 : 200, 900, 460),
+        );
+        expect(scroll).not.toHaveBeenCalled();
+        expect(root.querySelector('.table-scroll')!.scrollTop).toBe(220);
+      });
+
+      it.each([
+        ['debajo', box(200, 510, 290, 550)],
+        ['tapado por el encabezado', box(200, 0, 290, 38)],
+        ['a la derecha', box(310, 450, 400, 490)],
+        ['a la izquierda', box(-100, 450, -10, 490)],
+      ])('does not move when Guardar is out of sight: %s', (_, place) => {
+        conflict(() => button('Guardando…'), place);
+        expect(scroll).not.toHaveBeenCalled();
+      });
+    });
+
+    it('does nothing when the server rejects a save after leaving the view', () => {
+      setup();
+      fill('Ana Pérez', '3001234567');
+      wait();
+      answer(500);
+      save();
+      const write = http.expectOne(isWrite);
+      fixture.destroy();
+      expect(() => {
+        write.flush({ code: 'X' }, { status: 422, statusText: 'Error' });
+        // rxjs relanza en un temporizador lo que falle al atender el error.
+        vi.advanceTimersByTime(10);
+      }).not.toThrow();
+    });
+
     it('says so, and does not save, when the reload brings another appointment there', () => {
       const { other, search } = saveTwoRows();
       other.flush({});

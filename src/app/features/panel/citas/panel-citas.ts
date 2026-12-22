@@ -104,6 +104,7 @@ export class PanelCitas {
   private readonly formBuilder = inject(FormBuilder);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly asistenciaLabel = asistenciaLabel;
   protected readonly usuario = this.session.usuario;
@@ -168,7 +169,7 @@ export class PanelCitas {
   private grid = '';
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.dropDrafts());
+    this.destroyRef.onDestroy(() => this.dropDrafts());
     this.consultorio.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.load());
     this.load();
   }
@@ -542,17 +543,48 @@ export class PanelCitas {
 
   private setDraftError(key: string, message: string): void {
     this.patchDraft(key, () => ({ saving: false, error: message }));
-    if (message) {
-      // El mensaje sale debajo de la fila: en la última visible quedaría tapado.
-      const hora = key.split('|')[1];
-      afterNextRender(
-        () =>
-          this.host
-            .querySelector(`.row-error[data-hora="${hora}"]`)
-            ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }),
-        { injector: this.injector },
-      );
+    // El servidor puede rechazar un guardado cuando ya se salió de la vista.
+    if (message && !this.destroyRef.destroyed) {
+      const working = this.workingRow();
+      const top = working?.getBoundingClientRect().top ?? 0;
+      afterNextRender(() => this.revealMessage(key.split('|')[1], working, top), { injector: this.injector });
     }
+  }
+
+  /**
+   * El mensaje sale debajo de la fila: en la última visible quedaría tapado. Se desplaza lo justo, y
+   * solo si la persona sigue en esa fila. Si no, la fila en la que trabaja se queda donde estaba
+   * (`top`), aunque el mensaje haya crecido más arriba: así no se mueve bajo un clic en curso.
+   */
+  private revealMessage(hora: string, working: Element | null, top: number): void {
+    const message = this.host.querySelector(`.row-error[data-hora="${hora}"]`);
+    if (!message) {
+      return;
+    }
+    const line = message.previousElementSibling;
+    const focused = document.activeElement;
+    if ((line?.contains(focused) || message.contains(focused)) && inView(line?.querySelector('.row-save'))) {
+      message.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
+    const table = message.closest('.table-scroll');
+    if (table && working?.isConnected) {
+      table.scrollTop += working.getBoundingClientRect().top - top;
+    }
+  }
+
+  /** La fila con el foco o, si no está a la vista, la del centro de la tabla. */
+  private workingRow(): Element | null {
+    const focused = document.activeElement?.closest('.agenda tr') ?? null;
+    if (inView(focused)) {
+      return focused;
+    }
+    const table = this.host.querySelector('.table-scroll')?.getBoundingClientRect();
+    return table
+      ? (document
+          .elementFromPoint?.((table.left + table.right) / 2, (table.top + table.bottom) / 2)
+          ?.closest('.agenda tr') ?? null)
+      : null;
   }
 
   private resetDrafts(): void {
@@ -653,6 +685,22 @@ export class PanelCitas {
       error: () => this.bloqueos.set([]),
     });
   }
+}
+
+/** Se ve, al menos en parte, dentro de la zona de la tabla que no tapa el encabezado fijo. */
+function inView(element: Element | null | undefined): boolean {
+  const table = element?.closest('.table-scroll')?.getBoundingClientRect();
+  const head = element?.closest('table')?.querySelector('th')?.getBoundingClientRect();
+  if (!element || !table || !head) {
+    return false;
+  }
+  const box = element.getBoundingClientRect();
+  return (
+    box.bottom > Math.max(table.top, head.bottom, 0) &&
+    box.top < Math.min(table.bottom, window.innerHeight) &&
+    box.right > Math.max(table.left, 0) &&
+    box.left < Math.min(table.right, window.innerWidth)
+  );
 }
 
 /** Lo escrito no es del paciente encontrado: el aviso ofrece «Usar datos». */
