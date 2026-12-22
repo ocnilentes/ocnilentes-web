@@ -37,6 +37,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/panel/bloqueos/panel-bloqueos').then((module) => module.PanelBloqueos),
       },
       {
+        path: 'horarios',
+        canActivate: [roleGuard],
+        loadComponent: () => import('./features/panel/horarios/panel-horarios').then((module) => module.PanelHorarios),
+      },
+      {
         path: 'ordenes',
         canActivate: [roleGuard],
         loadComponent: () => import('./features/panel/ordenes/panel-ordenes').then((module) => module.PanelOrdenes),

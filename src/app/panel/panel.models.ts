@@ -218,7 +218,33 @@ export interface CreateScheduleBlockRequest {
   motivo: string;
 }
 
-/** Cita que impide crear un bloqueo (409 SCHEDULE_BLOCK_CONFLICT). */
+/** Horario especial de un consultorio en una fecha: reemplaza el normal ese día. Sin almuerzo: ambos null. */
+export interface ScheduleException {
+  id: string;
+  fecha: string;
+  consultorio: Consultorio;
+  entrada: string;
+  /** No se incluye: la última cita empieza 20 minutos antes. */
+  salida: string;
+  almuerzoInicio: string | null;
+  almuerzoFin: string | null;
+  motivo: string;
+  guardadoPor: string | null;
+}
+
+export interface SaveScheduleExceptionRequest {
+  consultorio: Consultorio;
+  fecha: string;
+  /** Último día del rango, incluido. */
+  fechaFin?: string;
+  entrada: string;
+  salida: string;
+  almuerzoInicio: string | null;
+  almuerzoFin: string | null;
+  motivo: string;
+}
+
+/** Cita que impide crear un bloqueo o cambiar un horario (409 con `details.conflicts`). */
 export interface BlockConflict {
   fecha: string;
   hora: string;
@@ -282,6 +308,7 @@ export interface CommissionReport {
 export type PanelPath =
   | 'citas'
   | 'bloqueos'
+  | 'horarios'
   | 'ordenes'
   | 'usuarios'
   | 'vendedores'

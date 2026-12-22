@@ -2,8 +2,9 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { Appointment, Asistencia, Consultorio, ScheduleBlock } from '../../../panel/panel.models';
+import { Appointment, Asistencia, Consultorio, ScheduleBlock, ScheduleException } from '../../../panel/panel.models';
 import { blockFor, blockScheduleLabel } from '../../../panel/schedule-blocks';
+import { exceptionFor, lunchLabel } from '../../../panel/schedule-exceptions';
 import { PanelApi } from '../../../panel/panel-api.service';
 import {
   demoAppointments,
@@ -75,6 +76,8 @@ export class PanelCitas {
   protected readonly drafts = signal<Record<string, RowDraft>>({});
   /** Bloqueos de agenda del día; si no se pueden leer, la grilla sigue sin marcarlos. */
   protected readonly bloqueos = signal<ScheduleBlock[]>([]);
+  /** Horarios especiales del día; si no se pueden leer, la grilla usa el horario normal. */
+  private readonly exceptions = signal<ScheduleException[]>([]);
   protected readonly consultorio = this.formBuilder.nonNullable.control<'A' | 'B'>('A');
   private readonly chosen = toSignal(this.consultorio.valueChanges, { initialValue: 'A' as const });
   protected readonly activeConsultorio = computed(() => {
@@ -88,13 +91,22 @@ export class PanelCitas {
   protected readonly heading = computed(() =>
     this.isToday() ? 'Citas de hoy' : `Citas del ${formatIsoDate(this.fecha())}`,
   );
+  protected readonly specialHours = computed(() => {
+    const consultorio = this.activeConsultorio();
+    return consultorio ? exceptionFor(this.exceptions(), consultorio, this.fecha()) : null;
+  });
   protected readonly days = computed<SheetDay[]>(() => {
     const consultorio = this.activeConsultorio();
     const fecha = this.fecha();
     if (!consultorio) {
       return [];
     }
-    const lines = agendaRows(consultorio, fecha);
+    const lines = agendaRows(
+      consultorio,
+      fecha,
+      this.specialHours(),
+      this.citas().map((cita) => cita.hora),
+    );
     return [
       {
         fecha,
@@ -163,6 +175,14 @@ export class PanelCitas {
   /** «Bloqueado · Día completo · Vacaciones». */
   protected blockedLabel(bloqueo: ScheduleBlock): string {
     return ['Bloqueado', blockScheduleLabel(bloqueo), bloqueo.motivo].filter(Boolean).join(' · ');
+  }
+
+  /** «Horario especial: 07:00 a 15:00 · Almuerzo 12:00 a 13:00 · Cirugía». */
+  protected specialHoursLabel(exception: ScheduleException): string {
+    const lunch = exception.almuerzoInicio ? `Almuerzo ${lunchLabel(exception)}` : lunchLabel(exception);
+    return [`Horario especial: ${exception.entrada} a ${exception.salida}`, lunch, exception.motivo]
+      .filter(Boolean)
+      .join(' · ');
   }
 
   protected pillClass(value: string | null | undefined): string {
@@ -335,6 +355,7 @@ export class PanelCitas {
     this.errorMessage.set('');
     this.example.set(false);
     this.loadBlocks(fecha);
+    this.loadExceptions(fecha);
     this.api.appointments({ from: fecha, to: fecha, consultorio }).subscribe({
       next: (citas) => {
         this.known.set(citas);
@@ -357,6 +378,19 @@ export class PanelCitas {
         }
         this.loading.set(false);
       },
+    });
+  }
+
+  private loadExceptions(fecha: string): void {
+    this.exceptions.set([]);
+    this.api.scheduleExceptions(fecha, fecha).subscribe({
+      next: (exceptions) => {
+        if (this.fecha() === fecha) {
+          this.exceptions.set(exceptions);
+        }
+      },
+      // Sin ellos la grilla muestra el horario normal; el servidor valida igual la hora al guardar.
+      error: () => this.exceptions.set([]),
     });
   }
 
