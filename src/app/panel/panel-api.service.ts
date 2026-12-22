@@ -21,7 +21,9 @@ import {
   PanelUser,
   PatientLookup,
   PublicOrderStatus,
+  SaveScheduleExceptionRequest,
   ScheduleBlock,
+  ScheduleException,
   Seller,
   StaffUser,
   UpdateAppointmentRequest,
@@ -38,6 +40,7 @@ import {
   WirePatientLookup,
   WirePublicOrder,
   WireScheduleBlock,
+  WireScheduleException,
   WireSeller,
   WireStaffUser,
   WireUser,
@@ -55,6 +58,8 @@ import {
   publicOrderFromWire,
   scheduleBlockCreateToWire,
   scheduleBlockFromWire,
+  scheduleExceptionFromWire,
+  scheduleExceptionToWire,
   sellerCreateToWire,
   sellerFromWire,
   sellerUpdateToWire,
@@ -135,6 +140,25 @@ export class PanelApi {
 
   deleteScheduleBlock(id: string): Observable<void> {
     return this.http.delete<void>(`${this.base}/panel/schedule-blocks/${encodeURIComponent(id)}`);
+  }
+
+  /** Horarios especiales entre dos fechas (incluidas). A la doctora el servidor solo le da los suyos. */
+  scheduleExceptions(from: string, to: string): Observable<ScheduleException[]> {
+    const params = new HttpParams().set('from', from).set('to', to);
+    return this.http
+      .get<WireScheduleException[]>(`${this.base}/panel/schedule-exceptions`, { params })
+      .pipe(map((exceptions) => exceptions.map(scheduleExceptionFromWire)));
+  }
+
+  /** Crea o reemplaza el horario especial de cada día del rango (sin domingos ni festivos). */
+  saveScheduleException(payload: SaveScheduleExceptionRequest): Observable<ScheduleException[]> {
+    return this.http
+      .post<WireScheduleException[]>(`${this.base}/panel/schedule-exceptions`, scheduleExceptionToWire(payload))
+      .pipe(map((exceptions) => exceptions.map(scheduleExceptionFromWire)));
+  }
+
+  deleteScheduleException(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/panel/schedule-exceptions/${encodeURIComponent(id)}`);
   }
 
   createAppointment(payload: CreateAppointmentRequest): Observable<Appointment> {

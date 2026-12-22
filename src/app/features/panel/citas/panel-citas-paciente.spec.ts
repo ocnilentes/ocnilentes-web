@@ -62,12 +62,15 @@ describe('PanelCitas · paciente por cédula', () => {
   function answerLoad(citas: unknown[] = [], serverDown = false): void {
     const failure = { status: 503, statusText: 'Down' };
     const blocks = http.expectOne((r) => r.url === '/api/v1/panel/schedule-blocks');
+    const exceptions = http.expectOne((r) => r.url === '/api/v1/panel/schedule-exceptions');
     const list = http.expectOne((r) => r.url === APPOINTMENTS && r.method === 'GET');
     if (serverDown) {
       blocks.flush(null, failure);
+      exceptions.flush(null, failure);
       list.flush(null, failure);
     } else {
       blocks.flush([]);
+      exceptions.flush([]);
       list.flush(citas);
     }
     fixture.detectChanges();
@@ -434,6 +437,7 @@ describe('PanelCitas · paciente por cédula', () => {
       date.dispatchEvent(new Event('change'));
     }
     http.match((r) => r.url === '/api/v1/panel/schedule-blocks').forEach((r) => r.flush([]));
+    http.match((r) => r.url === '/api/v1/panel/schedule-exceptions').forEach((r) => r.flush([]));
     const [first, second] = http.match((r) => r.url === APPOINTMENTS);
     // La primera respuesta muestra la grilla mientras la segunda sigue en camino.
     answer([], first);

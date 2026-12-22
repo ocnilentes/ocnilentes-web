@@ -50,11 +50,11 @@ describe('bloqueos de agenda · formulario', () => {
     expect(newBlockRequest(form({ motivo: 'x'.repeat(201) }), TODAY)).toHaveProperty('errors.motivo');
   });
 
-  it('offers 20-minute steps from 08:00 to 18:00', () => {
+  it('offers 20-minute steps from 06:00 to 21:00', () => {
     const options = blockTimeOptions();
-    expect(options[0]).toBe('08:00');
-    expect(options[1]).toBe('08:20');
-    expect(options.at(-1)).toBe('18:00');
+    expect(options[0]).toBe('06:00');
+    expect(options[1]).toBe('06:20');
+    expect(options.at(-1)).toBe('21:00');
   });
 });
 

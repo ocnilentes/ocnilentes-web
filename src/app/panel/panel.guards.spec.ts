@@ -22,6 +22,7 @@ describe('panel guards', () => {
               { path: '', pathMatch: 'full', canActivate: [homeRedirect], component: Blank },
               { path: 'citas', canActivate: [roleGuard], component: Blank },
               { path: 'bloqueos', canActivate: [roleGuard], component: Blank },
+              { path: 'horarios', canActivate: [roleGuard], component: Blank },
               { path: 'ordenes', canActivate: [roleGuard], component: Blank },
               { path: 'usuarios', canActivate: [roleGuard], component: Blank },
             ],
@@ -49,6 +50,12 @@ describe('panel guards', () => {
     expect(await navigate('GESTOR_ORDENES', '/panel/usuarios')).toBe('/panel/ordenes');
     TestBed.resetTestingModule();
     expect(await navigate('DOCTOR', '/panel/usuarios')).toBe('/panel/citas');
+  });
+
+  it('opens /panel/horarios for reception, not for orders', async () => {
+    expect(await navigate('RECEPCION', '/panel/horarios')).toBe('/panel/horarios');
+    TestBed.resetTestingModule();
+    expect(await navigate('GESTOR_ORDENES', '/panel/horarios')).toBe('/panel/ordenes');
   });
 
   it('opens /panel/bloqueos for reception and the doctor, not for orders', async () => {

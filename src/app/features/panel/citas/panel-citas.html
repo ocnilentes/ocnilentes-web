@@ -32,6 +32,10 @@
     <p class="note">Sin conexión se muestra la grilla de prueba. Lo que guardes queda solo en este equipo.</p>
   }
 
+  @if (specialHours(); as special) {
+    <p class="note special-hours">{{ specialHoursLabel(special) }}</p>
+  }
+
   @if (loading()) {
     <p class="state" role="status">Cargando citas…</p>
   } @else if (errorMessage()) {
