@@ -240,7 +240,8 @@ export interface ScheduleException {
 }
 
 export interface SaveScheduleExceptionRequest {
-  consultorio: Consultorio;
+  /** null = ambos consultorios. */
+  consultorio: Consultorio | null;
   fecha: string;
   /** Último día del rango, incluido. */
   fechaFin?: string;

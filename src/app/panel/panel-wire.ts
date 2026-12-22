@@ -168,7 +168,7 @@ export interface WireScheduleException {
 export interface WireNewScheduleException {
   date: string;
   endDate: string | null;
-  office: Consultorio;
+  office: Consultorio | null;
   startTime: string;
   endTime: string;
   lunchStart: string | null;
