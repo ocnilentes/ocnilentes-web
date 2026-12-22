@@ -19,6 +19,7 @@ import {
   OrderSearch,
   OrdersSummary,
   PanelUser,
+  PatientLookup,
   PublicOrderStatus,
   ScheduleBlock,
   Seller,
@@ -34,6 +35,7 @@ import {
   WireLoginResponse,
   WireOrder,
   WireOrdersSummary,
+  WirePatientLookup,
   WirePublicOrder,
   WireScheduleBlock,
   WireSeller,
@@ -49,6 +51,7 @@ import {
   orderUpdateToWire,
   ordersSummaryFromWire,
   ownPasswordToWire,
+  patientLookupFromWire,
   publicOrderFromWire,
   scheduleBlockCreateToWire,
   scheduleBlockFromWire,
@@ -158,6 +161,13 @@ export class PanelApi {
     return this.http
       .get<WireAppointment[]>(`${this.base}/panel/appointments`, { params })
       .pipe(map((citas) => citas.map(appointmentFromWire)));
+  }
+
+  /** Busca un paciente por cédula. Va por POST para que la cédula no quede en la URL. */
+  lookupPatient(cedula: string): Observable<PatientLookup> {
+    return this.http
+      .post<WirePatientLookup>(`${this.base}/panel/patients/lookup`, { documentNumber: cedula })
+      .pipe(map(patientLookupFromWire));
   }
 
   orders(query: OrderQuery): Observable<LabOrder[]> {

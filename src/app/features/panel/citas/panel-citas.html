@@ -55,8 +55,8 @@
               <thead>
                 <tr>
                   <th scope="col">Hora</th>
-                  <th scope="col">Nombre</th>
                   <th scope="col">Cédula</th>
+                  <th scope="col">Nombre</th>
                   <th scope="col">Teléfono</th>
                   <th scope="col">Observación</th>
                   <th scope="col">Asistencia</th>
@@ -74,8 +74,38 @@
                     } @else if (line.bloqueo) {
                       <td class="blocked-label" [attr.colspan]="canEdit() ? 6 : 5">{{ blockedLabel(line.bloqueo) }}</td>
                     } @else if (canEdit()) {
+                      @let aviso = notice(day.fecha, line.hora);
                       <td>
                         <input
+                          inputmode="numeric"
+                          [attr.aria-label]="'Cédula ' + line.hora"
+                          [value]="draft(day.fecha, line.hora).cedula"
+                          (input)="setCedula(day.fecha, line.hora, line.cita, $event)"
+                          (blur)="lookupNow(day.fecha, line.hora)"
+                        />
+                        <div class="aviso" aria-live="polite">
+                          @if (aviso) {
+                            <span [class]="'aviso-texto aviso-' + aviso.tono">{{
+                              aviso.texto
+                            }}</span>
+                          }
+                        </div>
+                        @if (aviso?.reemplazable) {
+                          <!-- El botón desaparece al usarlo: el foco pasa al nombre para no perderse. -->
+                          <button
+                            type="button"
+                            class="ghost usar-datos"
+                            [attr.aria-label]="'Usar datos registrados ' + line.hora"
+                            (click)="usePatient(day.fecha, line.hora); nombre.focus()"
+                          >
+                            Usar datos
+                          </button>
+                        }
+                      </td>
+                      <td>
+                        <input
+                          #nombre
+                          [class.autocompletado]="autofilled(day.fecha, line.hora, 'nombre')"
                           [attr.aria-label]="'Nombre ' + line.hora"
                           [value]="draft(day.fecha, line.hora).nombre"
                           (input)="setField(day.fecha, line.hora, 'nombre', $event)"
@@ -83,15 +113,8 @@
                       </td>
                       <td>
                         <input
-                          inputmode="numeric"
-                          [attr.aria-label]="'Cédula ' + line.hora"
-                          [value]="draft(day.fecha, line.hora).cedula"
-                          (input)="setField(day.fecha, line.hora, 'cedula', $event)"
-                        />
-                      </td>
-                      <td>
-                        <input
                           type="tel"
+                          [class.autocompletado]="autofilled(day.fecha, line.hora, 'telefono')"
                           [attr.aria-label]="'Teléfono ' + line.hora"
                           [value]="draft(day.fecha, line.hora).telefono"
                           (input)="setField(day.fecha, line.hora, 'telefono', $event)"
@@ -127,8 +150,8 @@
                         </button>
                       </td>
                     } @else {
-                      <td class="nombre">{{ line.cita?.nombre }}</td>
                       <td>{{ line.cita?.cedula }}</td>
+                      <td class="nombre">{{ line.cita?.nombre }}</td>
                       <td>{{ line.cita?.telefono }}</td>
                       <td class="observacion">{{ line.cita?.observacion }}</td>
                       <td>
