@@ -20,23 +20,28 @@ export interface BlockFormValue {
   motivo: string;
 }
 
-/** Horas en pasos de 20 minutos entre 08:00 y 18:00 (la atención de ambos consultorios). */
+/** De 06:00 a 21:00: también las horas que solo existen en un horario especial. */
 export function blockTimeOptions(): string[] {
+  return timeOptions(6, 21);
+}
+
+/** Horas en pasos de 20 minutos, ambas incluidas. */
+export function timeOptions(fromHour: number, toHour: number): string[] {
   const options: string[] = [];
-  for (let minutes = 8 * 60; minutes <= 18 * 60; minutes += 20) {
+  for (let minutes = fromHour * 60; minutes <= toHour * 60; minutes += 20) {
     options.push(`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`);
   }
   return options;
 }
 
-function daysBetween(from: string, to: string): number {
+export function daysBetween(from: string, to: string): number {
   const [y1, m1, d1] = from.split('-').map(Number);
   const [y2, m2, d2] = to.split('-').map(Number);
   return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000);
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const SLOT_TIME = /^([01]\d|2[0-3]):(00|20|40)$/;
+export const SLOT_TIME = /^([01]\d|2[0-3]):(00|20|40)$/;
 
 export function newBlockRequest(
   value: BlockFormValue,

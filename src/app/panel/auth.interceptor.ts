@@ -84,6 +84,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   REASON_TOO_LONG: 'El motivo admite máximo 200 caracteres.',
   SCHEDULE_BLOCK_CONFLICT: 'Hay citas agendadas en ese horario. Muévelas o cancélalas antes de bloquear.',
   SCHEDULE_BLOCK_NOT_FOUND: 'Ese bloqueo ya no existe. Recarga la lista.',
+  EXCEPTION_RANGE_TOO_LARGE: 'Cambia como máximo 92 días a la vez.',
+  INVALID_SCHEDULE_TIME: 'Revisa el horario: la entrada debe ser anterior a la salida, en punto, :20 o :40.',
+  INVALID_LUNCH_TIME: 'Revisa el almuerzo: debe quedar dentro del horario, en punto, :20 o :40.',
+  CLINIC_CLOSED: 'Esas fechas son domingo o festivo: no se atiende.',
+  SCHEDULE_EXCEPTION_CONFLICT: 'Hay citas que quedarían por fuera del horario. Muévelas o cancélalas primero.',
+  SCHEDULE_EXCEPTION_NOT_FOUND: 'Ese horario ya no existe. Recarga la lista.',
 };
 
 const ORDER_ERRORS = new Set([
