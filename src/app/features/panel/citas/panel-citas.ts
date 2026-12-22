@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { Observable, Subject, Subscription, delay, filter, merge, switchMap, take, tap, timer } from 'rxjs';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -38,6 +39,10 @@ const LOOKUP_DEBOUNCE_MS = 600;
  * la fila crecería y el botón se correría antes de soltar, y ese clic se perdería.
  */
 const LOOKUP_BLUR_MS = 300;
+/** Lo que Guardar espera, como máximo, una búsqueda pendiente. */
+const SAVE_WAIT_MS = 2000;
+const CONFLICT_MESSAGE =
+  'Los datos no coinciden con esa cédula. Usa los datos o pulsa Guardar otra vez para dejarlos así.';
 
 interface RowDraft extends PatientFields {
   cedula: string;
@@ -47,6 +52,11 @@ interface RowDraft extends PatientFields {
   saving: boolean;
   /** Búsqueda del paciente por la cédula de la fila; null si no hay aviso que mostrar. */
   busqueda: LookupState | null;
+  /**
+   * Guardar esperó la búsqueda y aún no se envía, o se detuvo porque los datos no coinciden. La
+   * recarga que hace otra fila al guardarse respeta este borrador si la hora sigue con la misma cita.
+   */
+  pendiente: { citaId: string | null } | null;
 }
 
 interface SheetLine {
@@ -74,6 +84,7 @@ const EMPTY_DRAFT: RowDraft = {
   saving: false,
   auto: {},
   busqueda: null,
+  pendiente: null,
 };
 
 @Component({
@@ -140,8 +151,17 @@ export class PanelCitas {
   /** Fila cuya cédula perdió el foco: se acorta la pausa. */
   private readonly cedulaBlur = new Subject<string>();
 
+  /** Fila que se quiere guardar: su búsqueda sale ya. */
+  private readonly saveNow = new Subject<string>();
+  /** Fila cuya búsqueda terminó, bien o mal. */
+  private readonly lookupDone = new Subject<string>();
+  /** Guardar en espera de la búsqueda, uno por fila. */
+  private readonly waits = new Map<string, Subscription>();
+  /** Fecha y consultorio de los borradores. */
+  private grid = '';
+
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.cancelLookups());
+    inject(DestroyRef).onDestroy(() => this.dropDrafts());
     this.consultorio.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.load());
     this.load();
   }
@@ -219,6 +239,7 @@ export class PanelCitas {
 
   protected setAsistencia(fecha: string, hora: string, value: string): void {
     const key = rowKey(fecha, hora);
+    this.cancelWait(key);
     this.drafts.update((current) => ({
       ...current,
       [key]: { ...(current[key] ?? EMPTY_DRAFT), asistencia: value as RowDraft['asistencia'], error: '' },
@@ -226,8 +247,10 @@ export class PanelCitas {
   }
 
   protected setField(fecha: string, hora: string, field: 'nombre' | 'cedula' | 'telefono' | 'observacion' | 'asistencia', event: Event): void {
+    const key = rowKey(fecha, hora);
     const value = (event.target as HTMLInputElement).value;
-    this.patchDraft(rowKey(fecha, hora), (draft) => ({
+    this.cancelWait(key);
+    this.patchDraft(key, (draft) => ({
       [field]: value,
       error: '',
       // Lo que alguien edita deja de ser autocompletado: ya no se borra al corregir la cédula.
@@ -263,6 +286,7 @@ export class PanelCitas {
           filter((row) => row === key),
           delay(LOOKUP_BLUR_MS),
         ),
+        this.saveNow.pipe(filter((row) => row === key)),
       )
         .pipe(
           take(1),
@@ -272,14 +296,22 @@ export class PanelCitas {
           switchMap(() => this.api.lookupPatient(cedula)),
         )
         .subscribe({
-          next: (paciente) =>
+          next: (paciente) => {
             this.patchDraft(key, (draft) => ({
               ...fillPatient(draft, paciente),
               busqueda: { estado: 'listo', paciente },
               // «Escribe nombre…» ya no aplica si la búsqueda trajo los datos.
               error: paciente.encontrado ? '' : draft.error,
-            })),
-          error: () => this.patchDraft(key, () => ({ busqueda: { estado: 'error' } })),
+            }));
+            this.lookupDone.next(key);
+          },
+          error: (error: unknown) => {
+            this.patchDraft(key, () => ({ busqueda: { estado: 'error' } }));
+            if (error instanceof HttpErrorResponse && error.status === 401) {
+              this.cancelWait(key);
+            }
+            this.lookupDone.next(key);
+          },
         }),
     );
   }
@@ -313,6 +345,9 @@ export class PanelCitas {
     const draft = this.draft(fecha, hora);
     const consultorio = this.activeConsultorio();
     const plan = planRowSave(draft, Boolean(cita));
+    if (draft.saving || this.waits.has(key)) {
+      return;
+    }
     if (!consultorio || plan.type === 'idle') {
       return;
     }
@@ -335,21 +370,63 @@ export class PanelCitas {
     if (!request) {
       return;
     }
-    this.cancelLookup(key);
-    this.patchDraft(key, () => ({ saving: true, error: '' }));
-    request.subscribe({
-      next: () => {
-        this.load();
-      },
-      error: (error: unknown) => {
-        if (serverUnavailable(error)) {
-          this.keepLocal(fecha, hora, consultorio, plan, cita);
+    const send = () => {
+      this.cancelLookup(key);
+      this.patchDraft(key, () => ({ saving: true, error: '', pendiente: null }));
+      request.subscribe({
+        next: () => {
           this.load();
-          return;
-        }
-        this.setDraftError(key, apiErrorMessage(error, 'No pudimos guardar la fila. Inténtalo de nuevo.'));
-      },
-    });
+        },
+        error: (error: unknown) => {
+          if (serverUnavailable(error)) {
+            this.keepLocal(fecha, hora, consultorio, plan, cita);
+            this.load();
+            return;
+          }
+          this.setDraftError(key, apiErrorMessage(error, 'No pudimos guardar la fila. Inténtalo de nuevo.'));
+        },
+      });
+    };
+    const lookup = this.lookups.get(key);
+    if (plan.type === 'write' && lookup && !lookup.closed) {
+      this.sendAfterLookup(key, cita?.id ?? null, send);
+      return;
+    }
+    send();
+  }
+
+  /**
+   * Guardar con la búsqueda pendiente: la lanza ya y espera su resultado, 2 s como máximo. Si lo
+   * escrito no es del paciente no envía; otro Guardar, ya sin búsqueda pendiente, sí lo hace.
+   */
+  private sendAfterLookup(key: string, citaId: string | null, send: () => void): void {
+    this.patchDraft(key, () => ({ saving: true, error: '', pendiente: { citaId } }));
+    this.waits.set(
+      key,
+      merge(this.lookupDone.pipe(filter((row) => row === key)), timer(SAVE_WAIT_MS))
+        .pipe(take(1))
+        .subscribe(() => {
+          this.waits.delete(key);
+          const draft = this.drafts()[key] ?? EMPTY_DRAFT;
+          const conflict = patientNotice(draft.busqueda, draft)?.reemplazable;
+          if (this.canEdit() && !conflict) {
+            send();
+            return;
+          }
+          this.setDraftError(key, conflict ? CONFLICT_MESSAGE : '');
+        }),
+    );
+    this.saveNow.next(key);
+  }
+
+  /** Suelta un Guardar en espera: la fila vuelve a ser editable y no se envía nada. */
+  private cancelWait(key: string): void {
+    const wait = this.waits.get(key);
+    if (wait) {
+      wait.unsubscribe();
+      this.waits.delete(key);
+      this.patchDraft(key, () => ({ saving: false }));
+    }
   }
 
   private keepLocal(
@@ -410,9 +487,22 @@ export class PanelCitas {
     this.patchDraft(key, () => ({ busqueda: null }));
   }
 
+  /** Corta las búsquedas, menos las de filas con un Guardar pendiente. */
   private cancelLookups(): void {
-    this.lookups.forEach((lookup) => lookup.unsubscribe());
-    this.lookups.clear();
+    for (const [key, lookup] of this.lookups) {
+      if (!this.drafts()[key]?.pendiente) {
+        lookup.unsubscribe();
+        this.lookups.delete(key);
+      }
+    }
+  }
+
+  /** Olvida todo lo escrito, con sus búsquedas y sus Guardar en espera. */
+  private dropDrafts(): void {
+    this.waits.forEach((wait) => wait.unsubscribe());
+    this.waits.clear();
+    this.drafts.set({});
+    this.cancelLookups();
   }
 
   private setDraftError(key: string, message: string): void {
@@ -423,33 +513,50 @@ export class PanelCitas {
   }
 
   private resetDrafts(): void {
-    this.cancelLookups();
+    const current = this.drafts();
     const next: Record<string, RowDraft> = {};
     for (const day of this.days()) {
       for (const line of day.lines) {
         if (line.lunch) {
           continue;
         }
-        next[rowKey(day.fecha, line.hora)] = {
+        const key = rowKey(day.fecha, line.hora);
+        const pendiente = current[key]?.pendiente;
+        if (pendiente && pendiente.citaId === (line.cita?.id ?? null)) {
+          next[key] = current[key];
+          continue;
+        }
+        this.cancelWait(key);
+        next[key] = {
           nombre: line.cita?.nombre ?? '',
           cedula: line.cita?.cedula ?? '',
           telefono: line.cita?.telefono ?? '',
           observacion: line.cita?.observacion ?? '',
           asistencia: line.cita?.asistencia ?? '',
-          error: '',
+          error: pendiente
+            ? 'Esta hora cambió mientras tanto y lo que escribiste no se guardó.'
+            : '',
           saving: false,
           auto: {},
           busqueda: null,
+          pendiente: null,
         };
       }
     }
     this.drafts.set(next);
+    // Después de restaurar: ninguna búsqueda vieja puede ofrecer datos sobre una fila restaurada.
+    this.cancelLookups();
   }
 
   private load(): void {
-    this.cancelLookups();
     const usuario = this.usuario();
     const consultorio = this.activeConsultorio();
+    const grid = `${this.fecha()}|${consultorio}`;
+    if (grid !== this.grid) {
+      this.grid = grid;
+      this.dropDrafts();
+    }
+    this.cancelLookups();
     if (!usuario) {
       return;
     }

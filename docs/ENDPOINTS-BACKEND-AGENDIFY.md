@@ -157,6 +157,8 @@ la URL ni en los registros de acceso.
 ```
 
 - 422 cédula inválida, 429 demasiadas consultas, 401, 403. Si falla, el panel deja escribir a mano.
+- Guardar con la búsqueda pendiente la espera 2 s como máximo. Si nombre o teléfono no coinciden, el
+  panel avisa y no guarda hasta que se pulse Guardar otra vez. Si falla o tarda más, guarda igual.
 
 **Efectos laterales a decidir en el back:** si crear, editar o borrar desde el panel debe
 sincronizarse con Google Sheets (`AppointmentSheetSyncService`) y con los recordatorios de WhatsApp.

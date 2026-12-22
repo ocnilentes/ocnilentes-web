@@ -161,19 +161,6 @@ describe('PanelCitas · paciente por cédula', () => {
     http.expectNone(LOOKUP);
   });
 
-  it('does not search when the row is saved right after the blur', () => {
-    setup();
-    type('Nombre', 'Ana');
-    type('Teléfono', '3001234567');
-    type('Cédula', '1012345678');
-    blur();
-    button('Guardar').click();
-    wait(2000);
-    http.expectNone(LOOKUP);
-    http.expectOne((r) => r.url === APPOINTMENTS && r.method === 'POST').flush({});
-    answerLoad();
-  });
-
   it('never searches twice for the same document', () => {
     setup();
     type('Cédula', '1012345678');
@@ -389,17 +376,281 @@ describe('PanelCitas · paciente por cédula', () => {
     },
   );
 
-  it('cancels the search when saving', () => {
-    setup();
-    type('Nombre', 'Ana');
-    type('Teléfono', '3001234567');
-    type('Cédula', '1012345678');
-    wait();
-    const search = http.expectOne(LOOKUP);
-    button('Guardar').click();
-    expect(search.cancelled).toBe(true);
-    http.expectOne((r) => r.url === APPOINTMENTS && r.method === 'POST').flush({});
-    answerLoad();
+  describe('Guardar con la búsqueda pendiente', () => {
+    const CONFLICT = 'Los datos no coinciden con esa cédula';
+    const isWrite = (r: { url: string; method: string }) =>
+      r.url.startsWith(APPOINTMENTS) && r.method !== 'GET';
+
+    function fill(nombre: string, telefono: string, hora = '08:00', cedula = '1012345678'): void {
+      type('Nombre', nombre, hora);
+      type('Teléfono', telefono, hora);
+      type('Cédula', cedula, hora);
+    }
+
+    function save(hora = '08:00'): void {
+      button('Guardar', hora).click();
+      fixture.detectChanges();
+    }
+
+    const saving = (hora = '08:00') => !!button('Guardando…', hora)?.disabled;
+    const error = () => root.querySelector('.row-error')?.textContent?.trim() ?? '';
+
+    /** Una sola escritura, con estos datos; la responde y atiende la recarga. */
+    function expectWrite(body: object, method = 'POST'): void {
+      const request = http.expectOne(isWrite);
+      expect(request.request.method).toBe(method);
+      expect(request.request.body).toMatchObject(body);
+      request.flush({});
+      answerLoad([SAVED]);
+      wait(3000);
+      http.expectNone(isWrite);
+      http.expectNone(LOOKUP);
+    }
+
+    function changeDate(value: string): void {
+      const date = root.querySelector('input[type="date"]') as HTMLInputElement;
+      date.value = value;
+      date.dispatchEvent(new Event('change'));
+    }
+
+    it('searches at once, waits for the match and saves a single time', () => {
+      setup();
+      fill('Ana Pérez', '300 123 4567');
+      blur();
+      save();
+      expect(saving()).toBe(true);
+      http.expectNone(isWrite);
+      const search = http.expectOne(LOOKUP);
+      wait(1000);
+      http.expectNone(LOOKUP);
+      button('Guardando…').click();
+      answer(ANA, search);
+      expectWrite({ patientName: 'Ana Pérez', documentNumber: '1012345678', time: '08:00' });
+    });
+
+    it('waits for the search already running and saves a new patient', () => {
+      setup();
+      fill('Rosa Díaz', '3001112233');
+      wait();
+      const search = http.expectOne(LOOKUP);
+      save();
+      http.expectNone(LOOKUP);
+      http.expectNone(isWrite);
+      answer(NOBODY, search);
+      expectWrite({ patientName: 'Rosa Díaz' });
+    });
+
+    it('validates the row before waiting', () => {
+      setup();
+      type('Cédula', '1012345678');
+      save();
+      expect(error()).toContain('Escribe nombre');
+      http.expectNone(LOOKUP);
+      wait();
+      answer(NOBODY);
+    });
+
+    it('stops «Pedro Prueba» in a new row until Guardar is pressed again', () => {
+      setup();
+      fill('Pedro Prueba', '3110000000');
+      save();
+      answer(ANA);
+      http.expectNone(isWrite);
+      expect(notice()).toBe('✓ Registrado como Ana Pérez');
+      expect(useButton()).not.toBeNull();
+      expect(error()).toContain(CONFLICT);
+      expect(saving()).toBe(false);
+      expect(row()).toEqual(['Pedro Prueba', '3110000000']);
+      save();
+      expectWrite({ patientName: 'Pedro Prueba', phone: '3110000000' });
+    });
+
+    it('stops the document of Ana over the saved appointment of Marta Ruiz', () => {
+      setup();
+      type('Cédula', '1012345678', '08:20');
+      save('08:20');
+      answer(ANA);
+      http.expectNone(isWrite);
+      expect(error()).toContain(CONFLICT);
+      button('Usar datos', '08:20').click();
+      fixture.detectChanges();
+      expect(error()).toBe('');
+      save('08:20');
+      expectWrite({ patientName: 'Ana Pérez', phone: '3001234567' }, 'PATCH');
+    });
+
+    it('stops when only the phone is different', () => {
+      setup();
+      fill('Ana Pérez', '3110000000');
+      save();
+      answer(ANA);
+      http.expectNone(isWrite);
+      expect(error()).toContain(CONFLICT);
+    });
+
+    it('saves at once when the conflict was already on screen', () => {
+      setup();
+      fill('Pedro Prueba', '3110000000');
+      wait();
+      answer(ANA);
+      save();
+      expectWrite({ patientName: 'Pedro Prueba' });
+    });
+
+    it.each([422, 429, 403, 500])(
+      'saves what is written when the search fails with %i',
+      (status) => {
+        setup();
+        fill('Pedro Prueba', '3110000000');
+        save();
+        answer(status);
+        expectWrite({ patientName: 'Pedro Prueba' });
+      },
+    );
+
+    it('does not save when the search answers 401', () => {
+      setup();
+      fill('Pedro Prueba', '3110000000');
+      save();
+      answer(401);
+      wait(3000);
+      http.expectNone(isWrite);
+      expect(saving()).toBe(false);
+    });
+
+    it('waits 2 s at most and drops the late answer', () => {
+      setup();
+      fill('Pedro Prueba', '3110000000');
+      save();
+      const search = http.expectOne(LOOKUP);
+      wait(1999);
+      http.expectNone(isWrite);
+      wait(1);
+      expect(search.cancelled).toBe(true);
+      expectWrite({ patientName: 'Pedro Prueba' });
+    });
+
+    it.each(['Nombre', 'Teléfono', 'Observación', 'Cédula', 'Asistencia'])(
+      'drops the waiting save when «%s» is edited',
+      (name) => {
+        setup();
+        fill('Ana Pérez', '3001234567');
+        save();
+        if (name === 'Asistencia') {
+          const select = root.querySelector('[aria-label="Asistencia 08:00"]') as HTMLSelectElement;
+          select.value = 'LLEGO';
+          select.dispatchEvent(new Event('change'));
+          fixture.detectChanges();
+        } else {
+          type(name, name === 'Cédula' ? '1012345679' : '3009998877');
+        }
+        expect(saving()).toBe(false);
+        expect(button('Guardar').disabled).toBe(false);
+        wait(3000);
+        http.match(LOOKUP).forEach((r) => !r.cancelled && answer(ANA, r));
+        wait(3000);
+        http.expectNone(isWrite);
+      },
+    );
+
+    it('drops the waiting save when the date or the office changes', () => {
+      setup();
+      fill('Ana Pérez', '3001234567');
+      save();
+      changeDate('2026-12-22');
+      expect(http.expectOne(LOOKUP).cancelled).toBe(true);
+      answerLoad();
+      expect(row()).toEqual(['', '']);
+
+      fill('Ana Pérez', '3001234567', '09:00');
+      save('09:00');
+      const office = root.querySelector('select') as HTMLSelectElement;
+      office.value = 'B';
+      office.dispatchEvent(new Event('change'));
+      expect(http.expectOne(LOOKUP).cancelled).toBe(true);
+      answerLoad();
+      expect(row('09:00')).toEqual(['', '']);
+      wait(3000);
+      http.expectNone(isWrite);
+    });
+
+    it('drops the waiting save when the session is lost or the view is destroyed', () => {
+      setup();
+      fill('Ana Pérez', '3001234567');
+      save();
+      TestBed.inject(SessionStore).clear();
+      http.expectOne(LOOKUP).flush(ANA);
+      http.expectNone(isWrite);
+      fixture.destroy();
+      TestBed.resetTestingModule();
+
+      setup();
+      fill('Ana Pérez', '3001234567');
+      save();
+      fixture.destroy();
+      expect(http.expectOne(LOOKUP).cancelled).toBe(true);
+      vi.advanceTimersByTime(3000);
+      http.expectNone(isWrite);
+    });
+
+    /** 09:00 se guarda de inmediato (su búsqueda ya falló) y 08:00 queda esperando la suya. */
+    function saveTwoRows(): { other: TestRequest; search: TestRequest } {
+      setup();
+      fill('Rosa Díaz', '3001112233', '09:00', '1099999999');
+      wait();
+      answer(500);
+      save('09:00');
+      const other = http.expectOne(isWrite);
+      fill('Pedro Prueba', '3110000000');
+      save();
+      return { other, search: http.expectOne(LOOKUP) };
+    }
+
+    it('keeps the waiting save when another row reloads the day', () => {
+      const { other, search } = saveTwoRows();
+      other.flush({});
+      expect(search.cancelled).toBe(false);
+      answerLoad([SAVED]);
+      expect(saving()).toBe(true);
+      expect(row()).toEqual(['Pedro Prueba', '3110000000']);
+      answer(NOBODY, search);
+      expectWrite({ patientName: 'Pedro Prueba', date: '2026-12-21', time: '08:00', office: 'A' });
+    });
+
+    it('keeps the conflict found while the day was reloading', () => {
+      const { other, search } = saveTwoRows();
+      other.flush({});
+      search.flush(ANA);
+      answerLoad([SAVED]);
+      expect(row()).toEqual(['Pedro Prueba', '3110000000']);
+      expect(notice()).toBe('✓ Registrado como Ana Pérez');
+      expect(error()).toContain(CONFLICT);
+      http.expectNone(isWrite);
+      save();
+      expectWrite({ patientName: 'Pedro Prueba' });
+    });
+
+    it('says so, and does not save, when the reload brings another appointment there', () => {
+      const { other, search } = saveTwoRows();
+      other.flush({});
+      answerLoad([{ ...SAVED, id: 'c9', time: '08:00' }]);
+      expect(search.cancelled).toBe(true);
+      expect(row()).toEqual(['Marta Ruiz', '3205554433']);
+      expect(error()).toContain('no se guardó');
+      wait(3000);
+      http.expectNone(isWrite);
+    });
+
+    it('deletes an emptied appointment without waiting', () => {
+      setup();
+      type('Cédula', '1012345678', '08:20');
+      type('Nombre', '', '08:20');
+      type('Teléfono', '', '08:20');
+      type('Cédula', '', '08:20');
+      save('08:20');
+      http.expectNone(LOOKUP);
+      expectWrite({}, 'DELETE');
+    });
   });
 
   it('cancels paused and running searches when the date or the office changes', () => {
