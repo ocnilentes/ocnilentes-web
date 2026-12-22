@@ -5,7 +5,7 @@ import { addIsoDays, bogotaToday, canEditBlocks } from '../../../panel/panel-acc
 import { PanelApi } from '../../../panel/panel-api.service';
 import { formatIsoDate } from '../../../panel/panel-text';
 import { blockConflictsFromError } from '../../../panel/panel-wire';
-import { BlockConflict, Consultorio, ScheduleException } from '../../../panel/panel.models';
+import { BlockConflict, ScheduleException } from '../../../panel/panel.models';
 import { MAX_REASON } from '../../../panel/schedule-blocks';
 import {
   ExceptionErrors,
@@ -50,6 +50,8 @@ export class PanelHorarios {
   protected readonly lunchLabel = lunchLabel;
   protected readonly timeOptions = exceptionTimeOptions();
   protected readonly MAX_REASON = MAX_REASON;
+  protected readonly AMBOS_HINT =
+    'Los dos quedan con estas mismas horas. Si alguno ya tenía un horario especial ese día, se reemplaza.';
   protected readonly today = bogotaToday();
 
   /** Mismos permisos que los bloqueos: la doctora solo consulta. */
@@ -137,13 +139,18 @@ export class PanelHorarios {
 
   /** Cada consultorio tiene su horario normal: al cambiarlo se parte del suyo. */
   protected setConsultorio(event: Event): void {
-    const consultorio = (event.target as HTMLSelectElement).value as Consultorio;
-    this.form.update((form) => ({
-      ...newExceptionForm(consultorio, form.fecha || this.today),
-      fecha: form.fecha,
-      fechaFin: form.fechaFin,
-      motivo: form.motivo,
-    }));
+    const consultorio = (event.target as HTMLSelectElement).value as ExceptionFormValue['consultorio'];
+    this.form.update((form) =>
+      // «Ambos» usa las horas que ya están en el formulario; al editar tampoco se pierden.
+      consultorio === 'AMBOS' || this.target()
+        ? { ...form, consultorio }
+        : {
+            ...newExceptionForm(consultorio, form.fecha || this.today),
+            fecha: form.fecha,
+            fechaFin: form.fechaFin,
+            motivo: form.motivo,
+          },
+    );
     this.clearErrors();
   }
 
@@ -172,10 +179,12 @@ export class PanelHorarios {
       next: (saved) => {
         this.sending.set(false);
         this.modal.set('closed');
+        const dias = new Set(saved.map((item) => item.fecha)).size;
+        const donde = result.payload.consultorio ? '' : ' en ambos consultorios';
         this.statusMessage.set(
-          saved.length === 1
-            ? `Se guardó el horario del ${formatIsoDate(saved[0].fecha)}.`
-            : `Se guardó el horario de ${saved.length} días.`,
+          dias === 1
+            ? `Se guardó el horario del ${formatIsoDate(saved[0].fecha)}${donde}.`
+            : `Se guardó el horario de ${dias} días${donde}.`,
         );
         this.load();
       },

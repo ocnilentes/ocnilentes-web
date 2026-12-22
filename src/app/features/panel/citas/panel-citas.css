@@ -20,7 +20,12 @@
 }
 
 .agenda.is-editable {
-  min-width: 66rem;
+  min-width: 58rem;
+}
+
+.agenda.is-editable input {
+  width: 100%;
+  min-width: 7rem;
 }
 
 .agenda:not(.is-editable) td {
@@ -155,6 +160,14 @@
 .row-action {
   width: 1%;
   text-align: right;
+}
+
+/* Los botones quedan siempre a la vista; si la tabla no cabe, se desplaza por debajo de ellos. */
+.agenda .row-action {
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+  box-shadow: -1px 0 0 var(--line);
 }
 
 .row-save {

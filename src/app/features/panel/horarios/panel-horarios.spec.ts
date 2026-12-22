@@ -97,6 +97,39 @@ describe('PanelHorarios', () => {
     expect(dialog()!.textContent).not.toContain('There are appointments');
   });
 
+  it('creates the same hours for both offices at once', () => {
+    const { fixture, root, dialog, press, set, flushList } = setup([]);
+    press(root, 'Cambiar horario');
+    set('fecha', DAY);
+    set('entrada', '07:00');
+    set('consultorio', 'AMBOS');
+    expect((dialog()!.querySelector('[name="entrada"]') as HTMLSelectElement).value).toBe('07:00');
+    expect(dialog()!.textContent).toContain('Los dos quedan con estas mismas horas');
+    press(dialog()!, 'Guardar');
+    const request = http.expectOne((r) => r.method === 'POST');
+    expect(request.request.body).toMatchObject({ date: DAY, office: null, startTime: '07:00' });
+    const both = [ITEM, { ...ITEM, id: 'e2', office: 'B' }];
+    request.flush(both);
+    fixture.detectChanges();
+    flushList(both);
+    expect(root.querySelector('[role="status"]')?.textContent).toMatch(/Se guardó el horario del .* en ambos consultorios/);
+  });
+
+  it('extends an edited day to both offices and lists the conflicts of each one', () => {
+    const { fixture, root, dialog, press, set } = setup([ITEM]);
+    press(root.querySelector('tr[data-exception="e1"]')!, 'Editar');
+    set('consultorio', 'AMBOS');
+    press(dialog()!, 'Guardar');
+    const request = http.expectOne((r) => r.method === 'POST');
+    expect(request.request.body).toMatchObject({ date: DAY, office: null, startTime: '07:00', reason: 'Cirugía' });
+    const [conflict] = CONFLICT.details.conflicts;
+    const conflicts = [conflict, { ...conflict, id: 'c2', office: 'B', patientName: 'Sofía Ruiz' }];
+    request.flush({ ...CONFLICT, details: { conflicts } }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+    expect(dialog()!.querySelectorAll('.conflicts li')).toHaveLength(2);
+    expect(dialog()!.querySelector('.conflicts')?.textContent).toContain('Consultorio B · Sofía Ruiz');
+  });
+
   it('goes back to the regular hours, unless an appointment prevents it', () => {
     const { fixture, root, dialog, press } = setup([ITEM]);
     press(root.querySelector('tr[data-exception="e1"]')!, 'Quitar');
