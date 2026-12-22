@@ -106,11 +106,16 @@ describe('PanelCitas · paciente por cédula', () => {
   const cell = (hora = '08:00') => field('Cédula', hora).closest('td')!;
   const notice = (hora = '08:00') =>
     cell(hora).querySelector('[aria-live="polite"]')!.textContent!.trim();
-  const useButton = () => cell().querySelector('button');
+  const useButton = () => button('Usar datos') ?? null;
   const row = (hora = '08:00') => [field('Nombre', hora).value, field('Teléfono', hora).value];
 
   function button(text: string, hora = '08:00'): HTMLButtonElement {
-    const buttons = Array.from(field('Cédula', hora).closest('tr')!.querySelectorAll('button'));
+    const line = field('Cédula', hora).closest('tr')!;
+    // «Usar datos» pasa a la fila del mensaje cuando lo hay.
+    const message = line.nextElementSibling?.matches('.row-error') ? line.nextElementSibling : null;
+    const buttons = [line, message].flatMap((item) =>
+      Array.from(item?.querySelectorAll('button') ?? []),
+    );
     return buttons.find((item) => item.textContent?.trim() === text)!;
   }
 
@@ -392,7 +397,8 @@ describe('PanelCitas · paciente por cédula', () => {
       fixture.detectChanges();
     }
 
-    const saving = (hora = '08:00') => !!button('Guardando…', hora)?.disabled;
+    const saving = (hora = '08:00') =>
+      button('Guardando…', hora)?.getAttribute('aria-disabled') === 'true';
     const error = () => root.querySelector('.row-error')?.textContent?.trim() ?? '';
 
     /** Una sola escritura, con estos datos; la responde y atiende la recarga. */
@@ -461,6 +467,7 @@ describe('PanelCitas · paciente por cédula', () => {
       expect(error()).toContain(CONFLICT);
       expect(saving()).toBe(false);
       expect(row()).toEqual(['Pedro Prueba', '3110000000']);
+      wait(800);
       save();
       expectWrite({ patientName: 'Pedro Prueba', phone: '3110000000' });
     });
@@ -493,8 +500,81 @@ describe('PanelCitas · paciente por cédula', () => {
       fill('Pedro Prueba', '3110000000');
       wait();
       answer(ANA);
+      wait(800);
       save();
       expectWrite({ patientName: 'Pedro Prueba' });
+    });
+
+    it.each(['Guardar', 'la búsqueda normal'])(
+      'sends nothing in the 800 ms after a conflict found by %s, however many clicks',
+      (origen) => {
+        setup();
+        fill('Pedro Prueba', '3110000000');
+        if (origen === 'Guardar') {
+          save();
+        } else {
+          wait();
+        }
+        answer(ANA);
+        save();
+        wait(400);
+        save();
+        wait(399);
+        save();
+        http.expectNone(isWrite);
+        expect(error()).toContain(CONFLICT);
+        expect(notice()).toBe('✓ Registrado como Ana Pérez');
+        wait(1);
+        save();
+        expectWrite({ patientName: 'Pedro Prueba' });
+      },
+    );
+
+    it('does not hold the save when the edit solves the conflict', () => {
+      setup();
+      fill('Pedro Prueba', '3001234567');
+      save();
+      answer(ANA);
+      type('Nombre', 'Ana Pérez');
+      save();
+      expectWrite({ patientName: 'Ana Pérez' });
+    });
+
+    it('ignores Enter held down on Guardar', () => {
+      setup();
+      const press = (repeat: boolean) => {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', repeat, cancelable: true });
+        button('Guardar').dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      expect(press(false)).toBe(false);
+      expect(press(true)).toBe(true);
+    });
+
+    it('keeps the focus on Guardar while it waits and when it stops', () => {
+      setup();
+      document.body.append(root);
+      fill('Pedro Prueba', '3110000000');
+      button('Guardar').focus();
+      save();
+      expect(document.activeElement).toBe(button('Guardando…'));
+      expect(button('Guardando…').disabled).toBe(false);
+      answer(ANA);
+      expect(document.activeElement).toBe(button('Guardar'));
+    });
+
+    it('shows the registered name and one «Usar datos» next to the message', () => {
+      setup();
+      fill('Pedro Prueba', '3110000000');
+      save();
+      answer(ANA);
+      const message = root.querySelector('.row-error')!;
+      expect(message.textContent).toContain('Registrado como Ana Pérez');
+      // El nombre ya lo anuncia el aviso de la cédula: aquí es solo visual.
+      expect(message.querySelector('[role="alert"]')?.textContent).not.toContain('Ana Pérez');
+      expect(message.querySelector('[aria-hidden="true"]')?.textContent).toContain('Ana Pérez');
+      expect(root.querySelectorAll('.usar-datos').length).toBe(1);
+      expect(message.contains(useButton())).toBe(true);
     });
 
     it.each([422, 429, 403, 500])(
@@ -630,6 +710,10 @@ describe('PanelCitas · paciente por cédula', () => {
       expect(notice()).toBe('✓ Registrado como Ana Pérez');
       expect(error()).toContain(CONFLICT);
       http.expectNone(isWrite);
+      // El plazo cuenta desde que la recarga vuelve a mostrar la fila.
+      save();
+      http.expectNone(isWrite);
+      wait(800);
       save();
       expectWrite({ patientName: 'Pedro Prueba' });
     });

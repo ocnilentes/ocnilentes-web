@@ -90,13 +90,12 @@
                             }}</span>
                           }
                         </div>
-                        @if (aviso?.reemplazable) {
-                          <!-- El botón desaparece al usarlo: el foco pasa al nombre para no perderse. -->
+                        @if (aviso?.reemplazable && !draft(day.fecha, line.hora).error) {
                           <button
                             type="button"
                             class="ghost usar-datos"
                             [attr.aria-label]="'Usar datos registrados ' + line.hora"
-                            (click)="usePatient(day.fecha, line.hora); nombre.focus()"
+                            (click)="usePatient(day.fecha, line.hora)"
                           >
                             Usar datos
                           </button>
@@ -104,7 +103,6 @@
                       </td>
                       <td>
                         <input
-                          #nombre
                           [class.autocompletado]="autofilled(day.fecha, line.hora, 'nombre')"
                           [attr.aria-label]="'Nombre ' + line.hora"
                           [value]="draft(day.fecha, line.hora).nombre"
@@ -143,7 +141,9 @@
                         <button
                           type="button"
                           class="ghost row-save"
-                          [disabled]="!dirty(day.fecha, line.hora, line.cita) || draft(day.fecha, line.hora).saving"
+                          [disabled]="!dirty(day.fecha, line.hora, line.cita)"
+                          [attr.aria-disabled]="draft(day.fecha, line.hora).saving ? true : null"
+                          (keydown.enter)="ignoreRepeat($event)"
                           (click)="save(day.fecha, line.hora, line.cita)"
                         >
                           {{ draft(day.fecha, line.hora).saving ? 'Guardando…' : 'Guardar' }}
@@ -162,9 +162,26 @@
                     }
                   </tr>
                   @if (!line.lunch && !line.bloqueo && draft(day.fecha, line.hora).error) {
-                    <tr class="row-error">
-                      <td [attr.colspan]="canEdit() ? 7 : 6" role="alert">
-                        {{ draft(day.fecha, line.hora).error }}
+                    @let aviso = notice(day.fecha, line.hora);
+                    <tr class="row-error" [attr.data-hora]="line.hora">
+                      <td [attr.colspan]="canEdit() ? 7 : 6">
+                        <div class="row-message">
+                          @if (aviso?.reemplazable) {
+                            <!-- Solo visual: el aviso de la cédula ya lo anuncia. -->
+                            <strong class="aviso-registrado" aria-hidden="true">{{ aviso?.texto }}</strong>
+                          }
+                          <span role="alert">{{ draft(day.fecha, line.hora).error }}</span>
+                          @if (aviso?.reemplazable) {
+                            <button
+                              type="button"
+                              class="ghost usar-datos"
+                              [attr.aria-label]="'Usar datos registrados ' + line.hora"
+                              (click)="usePatient(day.fecha, line.hora)"
+                            >
+                              Usar datos
+                            </button>
+                          }
+                        </div>
                       </td>
                     </tr>
                   }

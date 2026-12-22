@@ -169,6 +169,33 @@
   background: #fff5f5;
 }
 
+/* El mensaje ocupa solo la parte visible de la tabla y la sigue al desplazarla a los lados. */
+.table-scroll {
+  container-type: inline-size;
+}
+
+.row-message {
+  position: sticky;
+  left: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: center;
+  /* 100cqi incluye la barra de desplazamiento vertical: también se descuenta. */
+  width: calc(100cqi - 2.75rem);
+  white-space: normal;
+}
+
+.row-message .usar-datos {
+  margin-top: 0;
+}
+
+/* No se deshabilita al guardar, para no perder el foco. */
+.row-save[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
 /* ---------- Etiquetas de asistencia (texto + color, nunca solo color) ---------- */
 
 .pill {

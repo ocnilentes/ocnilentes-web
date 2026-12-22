@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 import { Observable, Subject, Subscription, delay, filter, merge, switchMap, take, tap, timer } from 'rxjs';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms';
@@ -41,6 +41,8 @@ const LOOKUP_DEBOUNCE_MS = 600;
 const LOOKUP_BLUR_MS = 300;
 /** Lo que Guardar espera, como máximo, una búsqueda pendiente. */
 const SAVE_WAIT_MS = 2000;
+/** Desde que aparece un conflicto, Guardar no envía: un doble clic no cuenta como «dejarlos así». */
+const CONFLICT_HOLD_MS = 800;
 const CONFLICT_MESSAGE =
   'Los datos no coinciden con esa cédula. Usa los datos o pulsa Guardar otra vez para dejarlos así.';
 
@@ -57,6 +59,8 @@ interface RowDraft extends PatientFields {
    * hora. La recarga que hace otra fila al guardarse respeta este borrador solo si sigue idéntica.
    */
   pendiente: { cita: Appointment | null } | null;
+  /** Cuándo apareció el conflicto que se ve en la fila (`performance.now()`). */
+  conflictoDesde: number | null;
 }
 
 interface SheetLine {
@@ -85,6 +89,7 @@ const EMPTY_DRAFT: RowDraft = {
   auto: {},
   busqueda: null,
   pendiente: null,
+  conflictoDesde: null,
 };
 
 @Component({
@@ -97,6 +102,8 @@ export class PanelCitas {
   private readonly api = inject(PanelApi);
   private readonly session = inject(SessionStore);
   private readonly formBuilder = inject(FormBuilder);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
 
   protected readonly asistenciaLabel = asistenciaLabel;
   protected readonly usuario = this.session.usuario;
@@ -331,13 +338,21 @@ export class PanelCitas {
     return patientNotice(draft.busqueda, draft);
   }
 
-  /** «Usar datos»: reemplaza lo escrito por lo registrado. */
+  /** «Usar datos»: reemplaza lo escrito por lo registrado. El botón desaparece: el foco pasa al nombre. */
   protected usePatient(fecha: string, hora: string): void {
     this.patchDraft(rowKey(fecha, hora), (draft) =>
       draft.busqueda?.estado === 'listo'
         ? { ...fillPatient(draft, draft.busqueda.paciente, true), error: '' }
         : {},
     );
+    this.host.querySelector<HTMLElement>(`[aria-label="Nombre ${hora}"]`)?.focus();
+  }
+
+  /** Enter sostenido sobre Guardar es una sola pulsación. */
+  protected ignoreRepeat(event: Event): void {
+    if ((event as KeyboardEvent).repeat) {
+      event.preventDefault();
+    }
   }
 
   protected save(fecha: string, hora: string, cita: Appointment | null): void {
@@ -346,6 +361,11 @@ export class PanelCitas {
     const consultorio = this.activeConsultorio();
     const plan = planRowSave(draft, Boolean(cita));
     if (draft.saving || this.waits.has(key)) {
+      return;
+    }
+    if (draft.conflictoDesde !== null && performance.now() - draft.conflictoDesde < CONFLICT_HOLD_MS) {
+      this.patchDraft(key, () => ({ pendiente: draft.pendiente ?? { cita } }));
+      this.setDraftError(key, draft.error || CONFLICT_MESSAGE);
       return;
     }
     if (!consultorio || plan.type === 'idle') {
@@ -485,7 +505,9 @@ export class PanelCitas {
     this.drafts.update((current) => {
       const draft = current[key] ?? EMPTY_DRAFT;
       const next = { ...draft, ...change(draft) };
-      if (next.pendiente && !this.waits.has(key) && !inConflict(next)) {
+      const conflict = inConflict(next);
+      next.conflictoDesde = conflict ? (draft.conflictoDesde ?? performance.now()) : null;
+      if (next.pendiente && !this.waits.has(key) && !conflict) {
         // Ni espera ni conflicto: vuelve a ser una fila como cualquier otra.
         next.pendiente = null;
       }
@@ -520,6 +542,17 @@ export class PanelCitas {
 
   private setDraftError(key: string, message: string): void {
     this.patchDraft(key, () => ({ saving: false, error: message }));
+    if (message) {
+      // El mensaje sale debajo de la fila: en la última visible quedaría tapado.
+      const hora = key.split('|')[1];
+      afterNextRender(
+        () =>
+          this.host
+            .querySelector(`.row-error[data-hora="${hora}"]`)
+            ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }),
+        { injector: this.injector },
+      );
+    }
   }
 
   private resetDrafts(): void {
@@ -533,7 +566,9 @@ export class PanelCitas {
         const key = rowKey(day.fecha, line.hora);
         const pendiente = current[key]?.pendiente;
         if (pendiente && sameAppointment(pendiente.cita, line.cita)) {
-          next[key] = current[key];
+          // El plazo del conflicto cuenta desde que la fila vuelve a verse.
+          const conflictoDesde = inConflict(current[key]) ? performance.now() : null;
+          next[key] = { ...current[key], conflictoDesde };
           continue;
         }
         this.cancelWait(key);
@@ -550,6 +585,7 @@ export class PanelCitas {
           auto: {},
           busqueda: null,
           pendiente: null,
+          conflictoDesde: null,
         };
       }
     }
