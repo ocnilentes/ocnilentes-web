@@ -20,7 +20,12 @@
 }
 
 .agenda.is-editable {
-  min-width: 66rem;
+  min-width: 58rem;
+}
+
+.agenda.is-editable input {
+  width: 100%;
+  min-width: 7rem;
 }
 
 .agenda:not(.is-editable) td {
@@ -46,6 +51,71 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--muted);
+}
+
+/* Aviso de la búsqueda por cédula. La fila crece hacia abajo: sus campos y «Guardar» no se mueven. */
+.agenda.is-editable tr:not(.lunch, .blocked) td {
+  vertical-align: top;
+}
+
+.agenda.is-editable tr:not(.lunch, .blocked) .hora {
+  line-height: 2.4rem;
+}
+
+/* Ancho 0 + mínimo 100 %: el texto se acomoda a la columna y nunca la ensancha. */
+.aviso {
+  width: 0;
+  min-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.aviso-texto {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.aviso-buscando {
+  color: var(--muted);
+}
+
+.aviso-registrado {
+  color: #116b3f;
+}
+
+.aviso-nuevo {
+  color: var(--text);
+}
+
+.aviso-error {
+  color: #7a4b00;
+}
+
+.usar-datos {
+  min-height: 2rem;
+  margin-top: 0.3rem;
+  padding: 0.15rem 0.8rem;
+  font-size: 0.82rem;
+}
+
+.autocompletado {
+  animation: autocompletado 2s ease-in;
+}
+
+@keyframes autocompletado {
+  from {
+    background: #ddf5e8;
+  }
+}
+
+/* Sin movimiento: el fondo se ve los mismos 2 s y se quita de una vez, sin desvanecerse. */
+@media (prefers-reduced-motion: reduce) {
+  .autocompletado {
+    animation-timing-function: step-end;
+  }
 }
 
 /* Marca a la izquierda de la fila según la asistencia. */
@@ -90,6 +160,14 @@
 .row-action {
   width: 1%;
   text-align: right;
+}
+
+/* Los botones quedan siempre a la vista; si la tabla no cabe, se desplaza por debajo de ellos. */
+.agenda .row-action {
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+  box-shadow: -1px 0 0 var(--line);
 }
 
 .row-save {

@@ -146,10 +146,10 @@ describe('orderSheetIssues', () => {
 
 describe('panel access', () => {
   it('lands every role on its own modules', () => {
-    expect(modulesFor('SUPER_ADMIN').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'ordenes', 'usuarios', 'vendedores', 'reportes']);
-    expect(modulesFor('ADMIN').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'ordenes', 'usuarios', 'vendedores', 'reportes']);
+    expect(modulesFor('SUPER_ADMIN').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'horarios', 'ordenes', 'usuarios', 'vendedores', 'reportes']);
+    expect(modulesFor('ADMIN').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'horarios', 'ordenes', 'usuarios', 'vendedores', 'reportes']);
     expect(modulesFor('ADMIN').at(-1)?.children?.map((child) => child.path)).toEqual(['reportes/comisiones']);
-    expect(modulesFor('RECEPCION').map((module) => module.path)).toEqual(['citas', 'bloqueos']);
+    expect(modulesFor('RECEPCION').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'horarios']);
     expect(canOpen('DOCTOR', 'bloqueos')).toBe(true);
     expect(canOpen('GESTOR_ORDENES', 'bloqueos')).toBe(false);
     expect(canEditBlocks('RECEPCION')).toBe(true);
@@ -168,7 +168,7 @@ describe('panel access', () => {
     expect(canOpen('GESTOR_ORDENES', 'vendedores')).toBe(false);
     expect(canOpen('RECEPCION', 'reportes')).toBe(false);
     expect(canOpen('SIN_ACCESO', 'citas')).toBe(false);
-    expect(modulesFor('DOCTOR').map((module) => module.path)).toEqual(['citas', 'bloqueos']);
+    expect(modulesFor('DOCTOR').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'horarios']);
     expect(modulesFor('GESTOR_ORDENES').map((module) => module.path)).toEqual(['ordenes']);
     expect(canOpen('DOCTOR', 'ordenes')).toBe(false);
     expect(canOpen('GESTOR_ORDENES', 'citas')).toBe(false);

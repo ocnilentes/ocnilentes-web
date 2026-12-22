@@ -24,8 +24,11 @@ import {
   OrdersSummary,
   PanelRole,
   PanelUser,
+  PatientLookup,
   PublicOrderStatus,
+  SaveScheduleExceptionRequest,
   ScheduleBlock,
+  ScheduleException,
   StaffRole,
   StaffUser,
   UpdateAppointmentRequest,
@@ -81,6 +84,13 @@ export interface WireAppointment {
   notes: string | null;
   attendance: Asistencia | null;
   origin?: AppointmentOrigin;
+}
+
+/** Respuesta de `/panel/patients/lookup`. */
+export interface WirePatientLookup {
+  found: boolean;
+  patientName: string | null;
+  phone: string | null;
 }
 
 export interface WireOrder {
@@ -139,6 +149,30 @@ export interface WireNewScheduleBlock {
   startTime: string | null;
   endTime: string | null;
   office: Consultorio | null;
+  reason: string | null;
+}
+
+export interface WireScheduleException {
+  id: string;
+  date: string;
+  office: Consultorio;
+  startTime: string;
+  endTime: string;
+  lunchStart: string | null;
+  lunchEnd: string | null;
+  reason: string | null;
+  updatedAt?: string;
+  updatedBy?: string | null;
+}
+
+export interface WireNewScheduleException {
+  date: string;
+  endDate: string | null;
+  office: Consultorio | null;
+  startTime: string;
+  endTime: string;
+  lunchStart: string | null;
+  lunchEnd: string | null;
   reason: string | null;
 }
 
@@ -258,6 +292,14 @@ export function appointmentCreateToWire(cita: CreateAppointmentRequest) {
   };
 }
 
+export function patientLookupFromWire(body: WirePatientLookup): PatientLookup {
+  return {
+    encontrado: body.found,
+    nombre: body.patientName ?? '',
+    telefono: displayPhone(body.phone),
+  };
+}
+
 export function orderFromWire(orden: WireOrder): LabOrder {
   return {
     id: orden.id,
@@ -338,7 +380,34 @@ export function scheduleBlockCreateToWire(block: CreateScheduleBlockRequest): Wi
   };
 }
 
-/** Citas que impiden un bloqueo: `details.conflicts` del 409 SCHEDULE_BLOCK_CONFLICT. */
+export function scheduleExceptionFromWire(exception: WireScheduleException): ScheduleException {
+  return {
+    id: exception.id,
+    fecha: exception.date,
+    consultorio: exception.office,
+    entrada: exception.startTime,
+    salida: exception.endTime,
+    almuerzoInicio: exception.lunchStart ?? null,
+    almuerzoFin: exception.lunchEnd ?? null,
+    motivo: exception.reason ?? '',
+    guardadoPor: exception.updatedBy ?? null,
+  };
+}
+
+export function scheduleExceptionToWire(exception: SaveScheduleExceptionRequest): WireNewScheduleException {
+  return {
+    date: exception.fecha,
+    endDate: exception.fechaFin ?? null,
+    office: exception.consultorio,
+    startTime: exception.entrada,
+    endTime: exception.salida,
+    lunchStart: exception.almuerzoInicio,
+    lunchEnd: exception.almuerzoFin,
+    reason: exception.motivo.trim() || null,
+  };
+}
+
+/** Citas que impiden un bloqueo o un cambio de horario: `details.conflicts` del 409. */
 export function blockConflictsFromError(error: unknown): BlockConflict[] {
   if (!(error instanceof HttpErrorResponse)) {
     return [];

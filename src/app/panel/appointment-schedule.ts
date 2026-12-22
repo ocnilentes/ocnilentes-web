@@ -1,4 +1,4 @@
-import { Asistencia, Consultorio } from './panel.models';
+import { Asistencia, Consultorio, ScheduleException } from './panel.models';
 
 const STEP_MINUTES = 20;
 
@@ -38,16 +38,50 @@ export function weekdayLabel(isoDate: string): string {
   return WEEKDAYS[weekdayOf(isoDate)] ?? '';
 }
 
-export function agendaRows(consultorio: Consultorio, isoDate: string): AgendaRow[] {
+/** Horario normal de un consultorio ese día. */
+export function regularHours(
+  consultorio: Consultorio,
+  isoDate: string,
+): { entrada: string; salida: string; almuerzoInicio: string; almuerzoFin: string } {
+  return consultorio === 'A' || weekdayOf(isoDate) === 6
+    ? { entrada: '08:00', salida: '17:00', almuerzoInicio: '12:00', almuerzoFin: '13:00' }
+    : { entrada: '09:00', salida: '18:00', almuerzoInicio: '13:00', almuerzoFin: '14:00' };
+}
+
+/**
+ * Filas del día. Con un horario especial se usan sus horas. `occupied` son las horas con cita: si alguna
+ * queda por fuera del horario se agrega su fila, para que ninguna cita desaparezca de la grilla.
+ */
+export function agendaRows(
+  consultorio: Consultorio,
+  isoDate: string,
+  exception: ScheduleException | null = null,
+  occupied: string[] = [],
+): AgendaRow[] {
+  const rows = scheduleRows(consultorio, isoDate, exception);
+  const byHour = new Map(rows.map((row) => [row.hora, row]));
+  for (const hora of occupied) {
+    byHour.set(hora, { hora, lunch: false });
+  }
+  return [...byHour.values()].sort((left, right) => left.hora.localeCompare(right.hora));
+}
+
+function scheduleRows(consultorio: Consultorio, isoDate: string, exception: ScheduleException | null): AgendaRow[] {
   const bookable = slotsFor(consultorio, isoDate);
   if (bookable.length === 0) {
     return [];
   }
-  const rows = [
+  if (exception) {
+    const { entrada, salida, almuerzoInicio, almuerzoFin } = exception;
+    return range(entrada, salida).map((hora) => ({
+      hora,
+      lunch: !!almuerzoInicio && !!almuerzoFin && hora >= almuerzoInicio && hora < almuerzoFin,
+    }));
+  }
+  return [
     ...bookable.map((hora) => ({ hora, lunch: false })),
     ...lunchSlots(consultorio, isoDate).map((hora) => ({ hora, lunch: true })),
   ];
-  return rows.sort((left, right) => left.hora.localeCompare(right.hora));
 }
 
 export function planRowSave(draft: RowDraftInput, occupied: boolean): RowPlan {

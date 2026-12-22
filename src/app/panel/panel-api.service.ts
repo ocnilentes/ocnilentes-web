@@ -19,8 +19,11 @@ import {
   OrderSearch,
   OrdersSummary,
   PanelUser,
+  PatientLookup,
   PublicOrderStatus,
+  SaveScheduleExceptionRequest,
   ScheduleBlock,
+  ScheduleException,
   Seller,
   StaffUser,
   UpdateAppointmentRequest,
@@ -34,8 +37,10 @@ import {
   WireLoginResponse,
   WireOrder,
   WireOrdersSummary,
+  WirePatientLookup,
   WirePublicOrder,
   WireScheduleBlock,
+  WireScheduleException,
   WireSeller,
   WireStaffUser,
   WireUser,
@@ -49,9 +54,12 @@ import {
   orderUpdateToWire,
   ordersSummaryFromWire,
   ownPasswordToWire,
+  patientLookupFromWire,
   publicOrderFromWire,
   scheduleBlockCreateToWire,
   scheduleBlockFromWire,
+  scheduleExceptionFromWire,
+  scheduleExceptionToWire,
   sellerCreateToWire,
   sellerFromWire,
   sellerUpdateToWire,
@@ -134,6 +142,25 @@ export class PanelApi {
     return this.http.delete<void>(`${this.base}/panel/schedule-blocks/${encodeURIComponent(id)}`);
   }
 
+  /** Horarios especiales entre dos fechas (incluidas). A la doctora el servidor solo le da los suyos. */
+  scheduleExceptions(from: string, to: string): Observable<ScheduleException[]> {
+    const params = new HttpParams().set('from', from).set('to', to);
+    return this.http
+      .get<WireScheduleException[]>(`${this.base}/panel/schedule-exceptions`, { params })
+      .pipe(map((exceptions) => exceptions.map(scheduleExceptionFromWire)));
+  }
+
+  /** Crea o reemplaza el horario especial de cada día del rango (sin domingos ni festivos). */
+  saveScheduleException(payload: SaveScheduleExceptionRequest): Observable<ScheduleException[]> {
+    return this.http
+      .post<WireScheduleException[]>(`${this.base}/panel/schedule-exceptions`, scheduleExceptionToWire(payload))
+      .pipe(map((exceptions) => exceptions.map(scheduleExceptionFromWire)));
+  }
+
+  deleteScheduleException(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/panel/schedule-exceptions/${encodeURIComponent(id)}`);
+  }
+
   createAppointment(payload: CreateAppointmentRequest): Observable<Appointment> {
     return this.http
       .post<WireAppointment>(`${this.base}/panel/appointments`, appointmentCreateToWire(payload))
@@ -158,6 +185,13 @@ export class PanelApi {
     return this.http
       .get<WireAppointment[]>(`${this.base}/panel/appointments`, { params })
       .pipe(map((citas) => citas.map(appointmentFromWire)));
+  }
+
+  /** Busca un paciente por cédula. Va por POST para que la cédula no quede en la URL. */
+  lookupPatient(cedula: string): Observable<PatientLookup> {
+    return this.http
+      .post<WirePatientLookup>(`${this.base}/panel/patients/lookup`, { documentNumber: cedula })
+      .pipe(map(patientLookupFromWire));
   }
 
   orders(query: OrderQuery): Observable<LabOrder[]> {

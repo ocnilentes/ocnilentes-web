@@ -1,0 +1,301 @@
+<main class="panel-card">
+  <header class="view-head">
+    <div>
+      <h1>Horarios especiales</h1>
+      <p class="lead">
+        @if (canEdit()) {
+          Días en que una doctora entra, sale o almuerza a otra hora. Los demás días siguen con el horario normal.
+        } @else {
+          Días en que tu consultorio tiene otro horario. Solo consulta.
+        }
+      </p>
+    </div>
+    <div class="head-actions">
+      <div class="toolbar" role="group" aria-label="Fechas de los horarios">
+        <button type="button" class="today" [attr.aria-pressed]="desde() === today" (click)="showToday()">Hoy</button>
+        <input type="date" aria-label="Ver horarios desde" [value]="desde()" (change)="chooseDesde($event)" />
+      </div>
+      @if (canEdit()) {
+        <button type="button" class="new-block" (click)="openCreate()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+          Cambiar horario
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (statusMessage()) {
+    <p class="note status" role="status">{{ statusMessage() }}</p>
+  }
+
+  <p class="range">Del {{ formatIsoDate(desde()) }} al {{ formatIsoDate(hasta()) }}</p>
+
+  @if (loading()) {
+    <p class="state" role="status">Cargando horarios…</p>
+  } @else if (errorMessage()) {
+    <div class="state">
+      <img src="brand/ocni-sorprendido.webp" alt="" width="311" height="240" />
+      <p class="notice" role="alert">{{ errorMessage() }}</p>
+      <button type="button" class="ghost" (click)="load()">Volver a intentar</button>
+    </div>
+  } @else if (exceptions().length === 0) {
+    <div class="state">
+      <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
+      <p>No hay horarios especiales en estas fechas: se atiende en el horario normal.</p>
+    </div>
+  } @else {
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Horarios especiales, desplazable">
+      <table class="data-table blocks-table">
+        <thead>
+          <tr>
+            <th scope="col">Fecha</th>
+            <th scope="col">Consultorio</th>
+            <th scope="col">Entrada y salida</th>
+            <th scope="col">Almuerzo</th>
+            <th scope="col">Motivo</th>
+            <th scope="col">Guardado por</th>
+            @if (canEdit()) {
+              <th scope="col"><span class="visually-hidden">Acciones</span></th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of exceptions(); track item.id) {
+            <tr [attr.data-exception]="item.id">
+              <td class="fecha">{{ dayLabel(item.fecha) }}</td>
+              <td>Consultorio {{ item.consultorio }}</td>
+              <td><span class="pill">{{ item.entrada }} a {{ item.salida }}</span></td>
+              <td>{{ lunchLabel(item) }}</td>
+              <td class="motivo">{{ item.motivo || '—' }}</td>
+              <td>{{ item.guardadoPor || '—' }}</td>
+              @if (canEdit()) {
+                <td class="row-action">
+                  @if (item.fecha >= today) {
+                    <button type="button" class="ghost small" (click)="openEdit(item)">Editar</button>
+                    <button type="button" class="ghost small danger" (click)="openDelete(item)">Quitar</button>
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</main>
+
+@switch (modal()) {
+  @case ('form') {
+    <app-modal
+      [heading]="target() ? 'Editar horario' : 'Cambiar horario'"
+      confirmLabel="Guardar"
+      cancelLabel="Cancelar"
+      busyLabel="Guardando…"
+      [busy]="sending()"
+      (confirmed)="submitForm()"
+      (cancelled)="closeModal()"
+    >
+      <form class="block-form" novalidate (keydown.enter)="onEnter($event)" (submit)="$event.preventDefault()">
+        @if (target(); as item) {
+          <p>{{ dayLabel(item.fecha) }} · Consultorio {{ item.consultorio }}</p>
+          <label>
+            Aplicar a
+            <select name="consultorio" aria-describedby="ambos-hint" (change)="setConsultorio($event)">
+              <option [value]="item.consultorio" [selected]="form().consultorio === item.consultorio">
+                Solo consultorio {{ item.consultorio }}
+              </option>
+              <option value="AMBOS" [selected]="form().consultorio === 'AMBOS'">Ambos consultorios</option>
+            </select>
+            @if (form().consultorio === 'AMBOS') {
+              <span class="hint" id="ambos-hint">{{ AMBOS_HINT }}</span>
+            }
+          </label>
+        } @else {
+          <label>
+            Consultorio
+            <select data-autofocus name="consultorio" aria-describedby="ambos-hint" (change)="setConsultorio($event)">
+              <option value="A" [selected]="form().consultorio === 'A'">Consultorio A</option>
+              <option value="B" [selected]="form().consultorio === 'B'">Consultorio B</option>
+              <option value="AMBOS" [selected]="form().consultorio === 'AMBOS'">Ambos consultorios</option>
+            </select>
+            @if (form().consultorio === 'AMBOS') {
+              <span class="hint" id="ambos-hint">{{ AMBOS_HINT }}</span>
+            }
+          </label>
+          <div class="pair">
+            <label>
+              Fecha
+              <input
+                name="fecha"
+                type="date"
+                [min]="today"
+                [value]="form().fecha"
+                [attr.aria-invalid]="!!fieldError('fecha')"
+                aria-describedby="fecha-hint fecha-error"
+                (input)="setField('fecha', $event)"
+              />
+              <span class="hint" id="fecha-hint">Si ese día ya tiene un horario especial, se reemplaza.</span>
+              @if (fieldError('fecha')) {
+                <span class="field-error" id="fecha-error">{{ fieldError('fecha') }}</span>
+              }
+            </label>
+            <label>
+              Hasta (opcional)
+              <input
+                name="fechaFin"
+                type="date"
+                [min]="form().fecha || today"
+                [value]="form().fechaFin"
+                [attr.aria-invalid]="!!fieldError('fechaFin')"
+                aria-describedby="fechafin-hint fechafin-error"
+                (input)="setField('fechaFin', $event)"
+              />
+              <span class="hint" id="fechafin-hint">Para varios días. Se saltan domingos y festivos.</span>
+              @if (fieldError('fechaFin')) {
+                <span class="field-error" id="fechafin-error">{{ fieldError('fechaFin') }}</span>
+              }
+            </label>
+          </div>
+        }
+
+        <div class="pair">
+          <label>
+            Entrada
+            <select
+              name="entrada"
+              [attr.aria-invalid]="!!fieldError('entrada')"
+              aria-describedby="entrada-error"
+              (change)="setField('entrada', $event)"
+            >
+              @for (hora of timeOptions; track hora) {
+                <option [value]="hora" [selected]="form().entrada === hora">{{ hora }}</option>
+              }
+            </select>
+            @if (fieldError('entrada')) {
+              <span class="field-error" id="entrada-error">{{ fieldError('entrada') }}</span>
+            }
+          </label>
+          <label>
+            Salida
+            <select
+              name="salida"
+              [attr.aria-invalid]="!!fieldError('salida')"
+              aria-describedby="salida-error"
+              (change)="setField('salida', $event)"
+            >
+              @for (hora of timeOptions; track hora) {
+                <option [value]="hora" [selected]="form().salida === hora">{{ hora }}</option>
+              }
+            </select>
+              <span class="hint">La última cita empieza 20 minutos antes.</span>
+            @if (fieldError('salida')) {
+              <span class="field-error" id="salida-error">{{ fieldError('salida') }}</span>
+            }
+          </label>
+        </div>
+
+        <label class="radio">
+          <input type="checkbox" name="conAlmuerzo" [checked]="form().conAlmuerzo" (change)="setConAlmuerzo($event)" />
+          Con almuerzo
+        </label>
+        @if (form().conAlmuerzo) {
+          <div class="pair">
+            <label>
+              Almuerzo desde
+              <select
+                name="almuerzoInicio"
+                [attr.aria-invalid]="!!fieldError('almuerzoInicio')"
+                aria-describedby="almuerzoinicio-error"
+                (change)="setField('almuerzoInicio', $event)"
+              >
+                @for (hora of timeOptions; track hora) {
+                  <option [value]="hora" [selected]="form().almuerzoInicio === hora">{{ hora }}</option>
+                }
+              </select>
+              @if (fieldError('almuerzoInicio')) {
+                <span class="field-error" id="almuerzoinicio-error">{{ fieldError('almuerzoInicio') }}</span>
+              }
+            </label>
+            <label>
+              Almuerzo hasta
+              <select
+                name="almuerzoFin"
+                [attr.aria-invalid]="!!fieldError('almuerzoFin')"
+                aria-describedby="almuerzofin-error"
+                (change)="setField('almuerzoFin', $event)"
+              >
+                @for (hora of timeOptions; track hora) {
+                  <option [value]="hora" [selected]="form().almuerzoFin === hora">{{ hora }}</option>
+                }
+              </select>
+              @if (fieldError('almuerzoFin')) {
+                <span class="field-error" id="almuerzofin-error">{{ fieldError('almuerzoFin') }}</span>
+              }
+            </label>
+          </div>
+        }
+
+        <label>
+          Motivo (opcional)
+          <input
+            name="motivo"
+            type="text"
+            autocomplete="off"
+            placeholder="Ej.: cirugía en la tarde"
+            [attr.maxlength]="MAX_REASON"
+            [value]="form().motivo"
+            [attr.aria-invalid]="!!fieldError('motivo')"
+            aria-describedby="motivo-error"
+            (input)="setField('motivo', $event)"
+          />
+          @if (fieldError('motivo')) {
+            <span class="field-error" id="motivo-error">{{ fieldError('motivo') }}</span>
+          }
+        </label>
+      </form>
+      <!-- El servidor puede rechazar la fecha también al editar, cuando el campo no se muestra. -->
+      @if (target() && fieldError('fecha')) {
+        <p class="notice" role="alert">{{ fieldError('fecha') }}</p>
+      }
+      @if (modalError()) {
+        <p class="notice" role="alert">{{ modalError() }}</p>
+      }
+      @if (conflicts().length > 0) {
+        <ul class="conflicts" aria-label="Citas que quedarían por fuera">
+          @for (cita of conflicts(); track cita.fecha + cita.hora + cita.consultorio) {
+            <li>{{ formatIsoDate(cita.fecha) }}, {{ cita.hora }} · Consultorio {{ cita.consultorio }} · {{ cita.nombre }}</li>
+          }
+        </ul>
+      }
+    </app-modal>
+  }
+  @case ('delete') {
+    <app-modal
+      variant="danger"
+      heading="¿Volver al horario normal?"
+      confirmLabel="Quitar"
+      cancelLabel="Cancelar"
+      busyLabel="Quitando…"
+      [busy]="sending()"
+      (confirmed)="submitDelete()"
+      (cancelled)="closeModal()"
+    >
+      @if (target(); as item) {
+        <p>
+          {{ dayLabel(item.fecha) }} · Consultorio {{ item.consultorio }}. Se quita el horario de {{ item.entrada }} a
+          {{ item.salida }}.
+        </p>
+      }
+      @if (modalError()) {
+        <p class="notice" role="alert">{{ modalError() }}</p>
+      }
+      @if (conflicts().length > 0) {
+        <ul class="conflicts" aria-label="Citas que quedarían por fuera">
+          @for (cita of conflicts(); track cita.fecha + cita.hora + cita.consultorio) {
+            <li>{{ formatIsoDate(cita.fecha) }}, {{ cita.hora }} · Consultorio {{ cita.consultorio }} · {{ cita.nombre }}</li>
+          }
+        </ul>
+      }
+    </app-modal>
+  }
+}
