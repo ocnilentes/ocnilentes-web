@@ -44,7 +44,11 @@ describe('PanelCitas · paciente por cédula', () => {
     sessionStorage.clear();
   });
 
-  function setup(usuario: Partial<PanelUser> = {}, serverDown = false): void {
+  function setup(
+    usuario: Partial<PanelUser> = {},
+    serverDown = false,
+    exceptions: object[] = [],
+  ): void {
     TestBed.configureTestingModule({
       imports: [PanelCitas],
       providers: [provideHttpClient(), provideHttpClientTesting()],
@@ -56,10 +60,10 @@ describe('PanelCitas · paciente por cédula', () => {
     });
     fixture = TestBed.createComponent(PanelCitas);
     root = fixture.nativeElement as HTMLElement;
-    answerLoad([SAVED], serverDown);
+    answerLoad([SAVED], serverDown, exceptions);
   }
 
-  function answerLoad(citas: unknown[] = [], serverDown = false): void {
+  function answerLoad(citas: unknown[] = [], serverDown = false, specials: object[] = []): void {
     const failure = { status: 503, statusText: 'Down' };
     const blocks = http.expectOne((r) => r.url === '/api/v1/panel/schedule-blocks');
     const exceptions = http.expectOne((r) => r.url === '/api/v1/panel/schedule-exceptions');
@@ -70,7 +74,7 @@ describe('PanelCitas · paciente por cédula', () => {
       list.flush(null, failure);
     } else {
       blocks.flush([]);
-      exceptions.flush([]);
+      exceptions.flush(specials);
       list.flush(citas);
     }
     fixture.detectChanges();
@@ -842,6 +846,102 @@ describe('PanelCitas · paciente por cédula', () => {
         vi.advanceTimersByTime(10);
       }).not.toThrow();
     });
+
+    describe.each(['después de las citas', 'antes de las citas', 'con error'])(
+      'hora de un horario especial que llega %s',
+      (llegada) => {
+        const SPECIAL = {
+          id: 'e1',
+          date: '2026-12-21',
+          office: 'A',
+          startTime: '07:00',
+          endTime: '15:00',
+          lunchStart: '12:00',
+          lunchEnd: '13:00',
+          reason: null,
+        };
+
+        /** 09:00 se está guardando y 07:00, que solo existe en el horario especial, espera. */
+        function saveSpecialRow(): { other: TestRequest; search: TestRequest } {
+          setup({}, false, [SPECIAL]);
+          fill('Rosa Díaz', '3001112233', '09:00', '1099999999');
+          wait();
+          answer(500);
+          save('09:00');
+          const other = http.expectOne(isWrite);
+          fill('Pedro Prueba', '3110000000', '07:00');
+          save('07:00');
+          return { other, search: http.expectOne(LOOKUP) };
+        }
+
+        function reload(other: TestRequest, citas: object[] = [SAVED]): void {
+          other.flush({});
+          http.expectOne((r) => r.url === '/api/v1/panel/schedule-blocks').flush([]);
+          const list = http.expectOne((r) => r.url === APPOINTMENTS && r.method === 'GET');
+          const specials = http.expectOne((r) => r.url === '/api/v1/panel/schedule-exceptions');
+          if (llegada === 'antes de las citas') {
+            specials.flush([SPECIAL]);
+          }
+          list.flush(citas);
+          fixture.detectChanges();
+          if (llegada === 'después de las citas') {
+            specials.flush([SPECIAL]);
+          } else if (llegada === 'con error') {
+            specials.flush(null, { status: 500, statusText: 'Error' });
+          }
+          fixture.detectChanges();
+        }
+
+        it('keeps the waiting save and its search', () => {
+          const { other, search } = saveSpecialRow();
+          reload(other);
+          expect(search.cancelled).toBe(false);
+          expect(row('07:00')).toEqual(['Pedro Prueba', '3110000000']);
+          expect(saving('07:00')).toBe(true);
+          answer(ANA, search);
+          wait(3000);
+          http.expectNone(isWrite);
+          expect(error()).toContain(CONFLICT);
+        });
+
+        it('keeps the conflict, also after solving it', () => {
+          const { other, search } = saveSpecialRow();
+          answer(ANA, search);
+          reload(other);
+          expect(row('07:00')).toEqual(['Pedro Prueba', '3110000000']);
+          expect(error()).toContain(CONFLICT);
+          button('Usar datos', '07:00').click();
+          fixture.detectChanges();
+          expect(row('07:00')).toEqual(['Ana Pérez', '3001234567']);
+          save('07:00');
+          expectWrite({ patientName: 'Ana Pérez', time: '07:00' });
+        });
+
+        it('shows the appointment that someone else put there', () => {
+          const { other, search } = saveSpecialRow();
+          reload(other, [{ ...SAVED, id: 'c9', time: '07:00' }]);
+          expect(search.cancelled).toBe(true);
+          expect(row('07:00')).toEqual(['Marta Ruiz', '3205554433']);
+          expect(error()).toContain('no se guardó');
+          wait(3000);
+          http.expectNone(isWrite);
+        });
+
+        it('never leaves the row of an appointment empty', () => {
+          const { other, search } = saveSpecialRow();
+          answer(ANA, search);
+          reload(other, [
+            { ...SAVED, time: '07:20' },
+            { ...SAVED, id: 'c2', time: '12:20' },
+          ]);
+          for (const hora of ['07:20', '12:20']) {
+            expect(field('Cédula', hora).value).toBe('52000111');
+            expect(row(hora)).toEqual(['Marta Ruiz', '3205554433']);
+            expect(button('Guardar', hora).disabled).toBe(true);
+          }
+        });
+      },
+    );
 
     it('says so, and does not save, when the reload brings another appointment there', () => {
       const { other, search } = saveTwoRows();

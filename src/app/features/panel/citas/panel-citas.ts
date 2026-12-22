@@ -121,6 +121,11 @@ export class PanelCitas {
   protected readonly bloqueos = signal<ScheduleBlock[]>([]);
   /** Horarios especiales del día; si no se pueden leer, la grilla usa el horario normal. */
   private readonly exceptions = signal<ScheduleException[]>([]);
+  /**
+   * Horas con un Guardar sin resolver en la última recarga. Su fila se muestra aunque el horario
+   * especial que la trae aún no llegue o no se pueda leer: sin fila se perdería lo escrito.
+   */
+  private readonly keptHours = signal<string[]>([]);
   protected readonly consultorio = this.formBuilder.nonNullable.control<'A' | 'B'>('A');
   private readonly chosen = toSignal(this.consultorio.valueChanges, { initialValue: 'A' as const });
   protected readonly activeConsultorio = computed(() => {
@@ -148,7 +153,7 @@ export class PanelCitas {
       consultorio,
       fecha,
       this.specialHours(),
-      this.citas().map((cita) => cita.hora),
+      [...this.citas().map((cita) => cita.hora), ...this.keptHours()],
     );
     return [
       {
@@ -610,6 +615,11 @@ export class PanelCitas {
   private resetDrafts(): void {
     const current = this.drafts();
     const next: Record<string, RowDraft> = {};
+    this.keptHours.set(
+      Object.keys(current)
+        .filter((key) => current[key].pendiente)
+        .map((key) => key.split('|')[1]),
+    );
     for (const day of this.days()) {
       for (const line of day.lines) {
         if (line.lunch) {
