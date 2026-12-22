@@ -53,10 +53,10 @@ interface RowDraft extends PatientFields {
   /** Búsqueda del paciente por la cédula de la fila; null si no hay aviso que mostrar. */
   busqueda: LookupState | null;
   /**
-   * Guardar esperó la búsqueda y aún no se envía, o se detuvo porque los datos no coinciden. La
-   * recarga que hace otra fila al guardarse respeta este borrador si la hora sigue con la misma cita.
+   * Guardar espera la búsqueda, o se detuvo porque los datos no coinciden: la cita que había en esa
+   * hora. La recarga que hace otra fila al guardarse respeta este borrador solo si sigue idéntica.
    */
-  pendiente: { citaId: string | null } | null;
+  pendiente: { cita: Appointment | null } | null;
 }
 
 interface SheetLine {
@@ -371,6 +371,7 @@ export class PanelCitas {
       return;
     }
     const send = () => {
+      const busqueda = this.draft(fecha, hora).busqueda;
       this.cancelLookup(key);
       this.patchDraft(key, () => ({ saving: true, error: '', pendiente: null }));
       request.subscribe({
@@ -384,12 +385,20 @@ export class PanelCitas {
             return;
           }
           this.setDraftError(key, apiErrorMessage(error, 'No pudimos guardar la fila. Inténtalo de nuevo.'));
+          // Vuelve el aviso del paciente, si la fila sigue con la cédula que se buscó.
+          this.patchDraft(key, (current) =>
+            busqueda?.estado === 'listo' &&
+            !current.busqueda &&
+            normalizeCedula(current.cedula) === normalizeCedula(draft.cedula)
+              ? { busqueda }
+              : {},
+          );
         },
       });
     };
     const lookup = this.lookups.get(key);
     if (plan.type === 'write' && lookup && !lookup.closed) {
-      this.sendAfterLookup(key, cita?.id ?? null, send);
+      this.sendAfterLookup(key, cita, send);
       return;
     }
     send();
@@ -399,16 +408,14 @@ export class PanelCitas {
    * Guardar con la búsqueda pendiente: la lanza ya y espera su resultado, 2 s como máximo. Si lo
    * escrito no es del paciente no envía; otro Guardar, ya sin búsqueda pendiente, sí lo hace.
    */
-  private sendAfterLookup(key: string, citaId: string | null, send: () => void): void {
-    this.patchDraft(key, () => ({ saving: true, error: '', pendiente: { citaId } }));
+  private sendAfterLookup(key: string, cita: Appointment | null, send: () => void): void {
     this.waits.set(
       key,
       merge(this.lookupDone.pipe(filter((row) => row === key)), timer(SAVE_WAIT_MS))
         .pipe(take(1))
         .subscribe(() => {
           this.waits.delete(key);
-          const draft = this.drafts()[key] ?? EMPTY_DRAFT;
-          const conflict = patientNotice(draft.busqueda, draft)?.reemplazable;
+          const conflict = inConflict(this.drafts()[key] ?? EMPTY_DRAFT);
           if (this.canEdit() && !conflict) {
             send();
             return;
@@ -416,6 +423,7 @@ export class PanelCitas {
           this.setDraftError(key, conflict ? CONFLICT_MESSAGE : '');
         }),
     );
+    this.patchDraft(key, () => ({ saving: true, error: '', pendiente: { cita } }));
     this.saveNow.next(key);
   }
 
@@ -476,7 +484,12 @@ export class PanelCitas {
   private patchDraft(key: string, change: (draft: RowDraft) => Partial<RowDraft>): void {
     this.drafts.update((current) => {
       const draft = current[key] ?? EMPTY_DRAFT;
-      return { ...current, [key]: { ...draft, ...change(draft) } };
+      const next = { ...draft, ...change(draft) };
+      if (next.pendiente && !this.waits.has(key) && !inConflict(next)) {
+        // Ni espera ni conflicto: vuelve a ser una fila como cualquier otra.
+        next.pendiente = null;
+      }
+      return { ...current, [key]: next };
     });
   }
 
@@ -506,10 +519,7 @@ export class PanelCitas {
   }
 
   private setDraftError(key: string, message: string): void {
-    this.drafts.update((current) => ({
-      ...current,
-      [key]: { ...(current[key] ?? EMPTY_DRAFT), saving: false, error: message },
-    }));
+    this.patchDraft(key, () => ({ saving: false, error: message }));
   }
 
   private resetDrafts(): void {
@@ -522,7 +532,7 @@ export class PanelCitas {
         }
         const key = rowKey(day.fecha, line.hora);
         const pendiente = current[key]?.pendiente;
-        if (pendiente && pendiente.citaId === (line.cita?.id ?? null)) {
+        if (pendiente && sameAppointment(pendiente.cita, line.cita)) {
           next[key] = current[key];
           continue;
         }
@@ -607,6 +617,20 @@ export class PanelCitas {
       error: () => this.bloqueos.set([]),
     });
   }
+}
+
+/** Lo escrito no es del paciente encontrado: el aviso ofrece «Usar datos». */
+function inConflict(draft: RowDraft): boolean {
+  return !!patientNotice(draft.busqueda, draft)?.reemplazable;
+}
+
+/** Todos los campos, no solo el id: otra persona pudo pasar la misma cita a otro paciente. */
+function sameAppointment(left: Appointment | null, right: Appointment | null): boolean {
+  if (!left || !right) {
+    return left === right;
+  }
+  const fields = Object.keys({ ...left, ...right }) as (keyof Appointment)[];
+  return fields.every((field) => left[field] === right[field]);
 }
 
 function rowKey(fecha: string, hora: string): string {

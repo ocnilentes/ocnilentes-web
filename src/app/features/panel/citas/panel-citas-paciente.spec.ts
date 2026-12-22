@@ -593,16 +593,20 @@ describe('PanelCitas · paciente por cédula', () => {
       http.expectNone(isWrite);
     });
 
-    /** 09:00 se guarda de inmediato (su búsqueda ya falló) y 08:00 queda esperando la suya. */
-    function saveTwoRows(): { other: TestRequest; search: TestRequest } {
+    /** 09:00 se guarda de inmediato (su búsqueda ya falló) y otra fila queda esperando la suya. */
+    function saveTwoRows(hora = '08:00'): { other: TestRequest; search: TestRequest } {
       setup();
       fill('Rosa Díaz', '3001112233', '09:00', '1099999999');
       wait();
       answer(500);
       save('09:00');
       const other = http.expectOne(isWrite);
-      fill('Pedro Prueba', '3110000000');
-      save();
+      if (hora === '08:00') {
+        fill('Pedro Prueba', '3110000000');
+      } else {
+        type('Cédula', '1012345678', hora);
+      }
+      save(hora);
       return { other, search: http.expectOne(LOOKUP) };
     }
 
@@ -639,6 +643,106 @@ describe('PanelCitas · paciente por cédula', () => {
       expect(error()).toContain('no se guardó');
       wait(3000);
       http.expectNone(isWrite);
+    });
+
+    const CARLOS = {
+      ...SAVED,
+      patientName: 'Carlos Mora',
+      documentNumber: '79000222',
+      phone: '573150001122',
+      notes: 'Trae fórmula',
+      attendance: 'CONFIRMO',
+    };
+
+    describe.each(['en espera', 'en conflicto'])('cita guardada %s', (estado) => {
+      function reload(cita: object): TestRequest {
+        const { other, search } = saveTwoRows('08:20');
+        if (estado === 'en conflicto') {
+          answer(ANA, search);
+          expect(error()).toContain(CONFLICT);
+        }
+        other.flush({});
+        answerLoad([cita]);
+        if (estado === 'en espera') {
+          expect(search.cancelled).toBe(cita !== SAVED);
+        }
+        return search;
+      }
+
+      it.each([
+        ['otro paciente', CARLOS],
+        ['otra nota', { ...SAVED, notes: 'Trae fórmula' }],
+        ['otra asistencia', { ...SAVED, attendance: 'LLEGO' }],
+      ])('shows the appointment changed by someone else: %s', (_, cita) => {
+        reload(cita);
+        expect(field('Cédula', '08:20').value).toBe(cita.documentNumber);
+        expect(row('08:20')).toEqual([cita.patientName, cita.phone.slice(2)]);
+        expect(field('Observación', '08:20').value).toBe(cita.notes ?? '');
+        expect(error()).toContain('no se guardó');
+        expect(notice('08:20')).toBe('');
+        expect(button('Guardar', '08:20').disabled).toBe(true);
+        wait(3000);
+        http.expectNone(isWrite);
+      });
+
+      it('keeps the row when the appointment is the same', () => {
+        const search = reload(SAVED);
+        expect(field('Cédula', '08:20').value).toBe('1012345678');
+        if (estado === 'en espera') {
+          answer(ANA, search);
+        }
+        expect(error()).toContain(CONFLICT);
+        http.expectNone(isWrite);
+      });
+    });
+
+    it.each(['cédula original', 'Usar datos'])(
+      'treats the row as any other once the conflict is solved: %s',
+      (salida) => {
+        const { other, search } = saveTwoRows('08:20');
+        answer(ANA, search);
+        if (salida === 'Usar datos') {
+          button('Usar datos', '08:20').click();
+          fixture.detectChanges();
+        } else {
+          type('Cédula', '52000111', '08:20');
+        }
+        type('Observación', 'Llamar antes', '08:20');
+        other.flush({});
+        answerLoad([CARLOS]);
+        expect(row('08:20')).toEqual(['Carlos Mora', '3150001122']);
+        expect(field('Observación', '08:20').value).toBe('Trae fórmula');
+        expect(error()).toBe('');
+      },
+    );
+
+    it('keeps the patient found when the server rejects the save', () => {
+      setup();
+      fill('Ana Pérez', '3001234567');
+      save();
+      answer(ANA);
+      http.expectOne(isWrite).flush({ code: 'X' }, { status: 422, statusText: 'Error' });
+      fixture.detectChanges();
+      expect(error()).toContain('No pudimos guardar');
+      expect(notice()).toBe('✓ Paciente registrado');
+      type('Nombre', 'Pedro Prueba');
+      expect(notice()).toBe('✓ Registrado como Ana Pérez');
+      expect(useButton()).not.toBeNull();
+    });
+
+    it('does not bring the patient back when the document changed during the save', () => {
+      setup();
+      fill('Ana Pérez', '3001234567');
+      save();
+      answer(ANA);
+      const write = http.expectOne(isWrite);
+      type('Cédula', '1012345679');
+      write.flush({ code: 'X' }, { status: 422, statusText: 'Error' });
+      fixture.detectChanges();
+      expect(notice()).toBe('');
+      wait();
+      answer(NOBODY);
+      expect(notice()).toBe('Paciente nuevo');
     });
 
     it('deletes an emptied appointment without waiting', () => {
