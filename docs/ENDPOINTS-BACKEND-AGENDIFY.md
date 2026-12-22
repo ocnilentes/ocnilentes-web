@@ -139,6 +139,25 @@ Forma de la cita que espera el front:
 - Recomendación: marcar `CANCELLED` en vez de borrar, para no romper recordatorios ni el historial
   de eventos. El GET ya filtra por `SCHEDULED`.
 
+### 2.5 `POST /api/v1/panel/patients/lookup` · ADMIN, RECEPCION
+
+Agregado el 2026-12-21, ya con los nombres en inglés del contrato vigente. Al escribir la cédula en
+la agenda, el panel autocompleta el nombre y el teléfono. Va por POST para que la cédula no quede en
+la URL ni en los registros de acceso.
+
+```json
+// request
+{ "documentNumber": "1012345678" }
+
+// 200 · phone puede ser null
+{ "found": true, "patientName": "Ana Pérez", "phone": "573001234567" }
+
+// 200 · no registrado (no es 404)
+{ "found": false, "patientName": null, "phone": null }
+```
+
+- 422 cédula inválida, 429 demasiadas consultas, 401, 403. Si falla, el panel deja escribir a mano.
+
 **Efectos laterales a decidir en el back:** si crear, editar o borrar desde el panel debe
 sincronizarse con Google Sheets (`AppointmentSheetSyncService`) y con los recordatorios de WhatsApp.
 

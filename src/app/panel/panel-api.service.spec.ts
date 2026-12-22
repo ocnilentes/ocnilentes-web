@@ -114,6 +114,25 @@ describe('PanelApi · contrato de Agendify', () => {
     update.flush({});
   });
 
+  it('looks a patient up by document in the body, never in the URL', () => {
+    const answers: unknown[] = [];
+    const lookup = (body: object) => {
+      api.lookupPatient('1012345678').subscribe((r) => answers.push(r));
+      const request = http.expectOne('/api/v1/panel/patients/lookup');
+      expect(request.request.method).toBe('POST');
+      expect(request.request.body).toEqual({ documentNumber: '1012345678' });
+      request.flush(body);
+    };
+    lookup({ found: true, patientName: 'Ana Pérez', phone: '573001234567' });
+    lookup({ found: true, patientName: 'Ana Pérez', phone: null });
+    lookup({ found: false, patientName: null, phone: null });
+    expect(answers).toEqual([
+      { encontrado: true, nombre: 'Ana Pérez', telefono: '3001234567' },
+      { encontrado: true, nombre: 'Ana Pérez', telefono: '' },
+      { encontrado: false, nombre: '', telefono: '' },
+    ]);
+  });
+
   it('asks orders by arrival day and maps READY to LISTA', () => {
     let ordenes: LabOrder[] = [];
     api.orders({ from: '2026-12-01', q: ' ana ', estado: 'LISTA' }).subscribe((o) => (ordenes = o));
