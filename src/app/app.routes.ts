@@ -68,6 +68,11 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./features/panel/comisiones/panel-comisiones').then((module) => module.PanelComisiones),
           },
+          {
+            path: 'asistencia',
+            loadComponent: () =>
+              import('./features/panel/asistencia/panel-asistencia').then((module) => module.PanelAsistencia),
+          },
         ],
       },
       // Dirección anterior del reporte (enlaces guardados).

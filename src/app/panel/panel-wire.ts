@@ -27,6 +27,10 @@ import {
   PatientLookup,
   PublicOrderStatus,
   SaveScheduleExceptionRequest,
+  AttendancePeriod,
+  AttendanceReport,
+  AttendanceTotals,
+  AttendanceVisit,
   ScheduleBlock,
   ScheduleException,
   StaffRole,
@@ -84,6 +88,7 @@ export interface WireAppointment {
   notes: string | null;
   attendance: Asistencia | null;
   origin?: AppointmentOrigin;
+  additional?: boolean;
 }
 
 /** Respuesta de `/panel/patients/lookup`. */
@@ -270,6 +275,7 @@ export function appointmentFromWire(cita: WireAppointment): Appointment {
     observacion: cita.notes ?? '',
     asistencia: cita.attendance ?? null,
     ...(cita.origin ? { origen: cita.origin } : {}),
+    ...(cita.additional ? { adicional: true } : {}),
   };
 }
 
@@ -289,6 +295,7 @@ export function appointmentCreateToWire(cita: CreateAppointmentRequest) {
     time: cita.hora,
     office: cita.consultorio,
     ...appointmentUpdateToWire(cita),
+    ...(cita.adicional ? { additional: true } : {}),
   };
 }
 
@@ -477,6 +484,85 @@ export interface WireSellerCommission {
   sales: number;
   commission: number;
   items: WireCommissionItem[];
+}
+
+export interface WireAttendanceTotals {
+  attended: number;
+  officeA: number;
+  officeB: number;
+  additional: number;
+  whatsapp: number;
+  absent: number;
+  cancelled: number;
+  unresolved: number;
+}
+
+export interface WireAttendanceVisit {
+  id: string;
+  time: string;
+  office: Consultorio;
+  patientName: string;
+  documentNumber: string | null;
+  additional: boolean;
+}
+
+export interface WireAttendanceReport {
+  from: string;
+  to: string;
+  totals: WireAttendanceTotals;
+  previous: { from: string; attended: number } | null;
+  buckets: { from: string; totals: WireAttendanceTotals }[];
+  hours: { hour: number; attended: number }[];
+  patients: WireAttendanceVisit[];
+  unresolved: WireAttendanceVisit[];
+}
+
+const ATTENDANCE_PERIOD_TO_WIRE: Record<AttendancePeriod, string> = {
+  DIA: 'DAY',
+  SEMANA: 'WEEK',
+  MES: 'MONTH',
+  ANIO: 'YEAR',
+};
+
+export function attendancePeriodToWire(periodo: AttendancePeriod): string {
+  return ATTENDANCE_PERIOD_TO_WIRE[periodo];
+}
+
+function attendanceTotalsFromWire(totals: WireAttendanceTotals): AttendanceTotals {
+  return {
+    asistieron: totals.attended,
+    consultorioA: totals.officeA,
+    consultorioB: totals.officeB,
+    adicionales: totals.additional,
+    whatsapp: totals.whatsapp,
+    noAsistieron: totals.absent,
+    cancelaron: totals.cancelled,
+    sinCerrar: totals.unresolved,
+  };
+}
+
+function attendanceVisitFromWire(visit: WireAttendanceVisit): AttendanceVisit {
+  return {
+    id: visit.id,
+    hora: visit.time,
+    consultorio: visit.office,
+    nombre: visit.patientName,
+    cedula: visit.documentNumber ?? '',
+    adicional: visit.additional,
+  };
+}
+
+export function attendanceReportFromWire(report: WireAttendanceReport): AttendanceReport {
+  return {
+    desde: report.from,
+    hasta: report.to,
+    totales: attendanceTotalsFromWire(report.totals),
+    anterior: report.previous && { desde: report.previous.from, asistieron: report.previous.attended },
+    horas: report.hours.map((row) => ({ hora: row.hour, asistieron: row.attended })),
+    renglones: report.buckets.map((row) => ({ desde: row.from, totales: attendanceTotalsFromWire(row.totals) })),
+    pacientes: report.patients.map(attendanceVisitFromWire),
+    sinCerrar: report.unresolved.map(attendanceVisitFromWire),
+  };
 }
 
 export interface WireCommissionReport {
