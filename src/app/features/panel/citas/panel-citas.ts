@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 import { Observable, Subject, Subscription, delay, filter, merge, switchMap, take, tap, timer } from 'rxjs';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms';
@@ -21,6 +21,7 @@ import {
   replaceDemoAppointment,
 } from '../../../panel/demo-appointments';
 import {
+  additionalHours,
   agendaRows,
   cedulaError,
   normalizeCedula,
@@ -31,6 +32,7 @@ import { bogotaToday, canEditAppointments, consultorioOf } from '../../../panel/
 import { apiErrorMessage, serverUnavailable } from '../../../panel/auth.interceptor';
 import { ASISTENCIA_OPTIONS, asistenciaLabel, attendanceTone, formatIsoDate } from '../../../panel/panel-text';
 import { SessionStore } from '../../../panel/session.store';
+import { Modal } from '../../../shared/modal';
 
 /** Pausa al escribir la cédula antes de buscar al paciente. */
 const LOOKUP_DEBOUNCE_MS = 600;
@@ -56,6 +58,8 @@ interface SheetLine {
   cita: Appointment | null;
   /** Bloqueo que cubre la hora (sin cita): no se puede agendar. */
   bloqueo: ScheduleBlock | null;
+  /** Por fuera del horario a propósito: guardado, o la fila que se acaba de agregar. */
+  adicional: boolean;
 }
 
 interface SheetDay {
@@ -79,7 +83,7 @@ const EMPTY_DRAFT: RowDraft = {
 
 @Component({
   selector: 'app-panel-citas',
-  imports: [ReactiveFormsModule, FormsModule],
+  imports: [ReactiveFormsModule, FormsModule, Modal],
   templateUrl: './panel-citas.html',
   styleUrl: './panel-citas.css',
 })
@@ -87,8 +91,11 @@ export class PanelCitas {
   private readonly api = inject(PanelApi);
   private readonly session = inject(SessionStore);
   private readonly formBuilder = inject(FormBuilder);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly asistenciaLabel = asistenciaLabel;
+  protected readonly formatIsoDate = formatIsoDate;
   protected readonly usuario = this.session.usuario;
   protected readonly canEdit = computed(() => canEditAppointments(this.usuario()?.rol ?? 'DOCTOR'));
   protected readonly fecha = signal(bogotaToday());
@@ -119,6 +126,27 @@ export class PanelCitas {
     const consultorio = this.activeConsultorio();
     return consultorio ? exceptionFor(this.exceptions(), consultorio, this.fecha()) : null;
   });
+  /** Horas agregadas con «Adicional» que aún no se guardan. */
+  private readonly extraHours = signal<string[]>([]);
+  protected readonly choosingExtra = signal(false);
+  protected readonly extraHour = signal('');
+  protected readonly canAddExtra = computed(
+    () => this.canEdit() && this.fecha() >= bogotaToday() && this.days().some((day) => !day.closed),
+  );
+  protected readonly extraOptions = computed(() => {
+    const consultorio = this.activeConsultorio();
+    const fecha = this.fecha();
+    if (!consultorio) {
+      return [];
+    }
+    const taken = [...this.citas().map((cita) => cita.hora), ...this.extraHours()];
+    return additionalHours(
+      consultorio,
+      fecha,
+      this.specialHours(),
+      (hora) => !taken.includes(hora) && !blockFor(this.bloqueos(), consultorio, fecha, hora),
+    );
+  });
   protected readonly days = computed<SheetDay[]>(() => {
     const consultorio = this.activeConsultorio();
     const fecha = this.fecha();
@@ -129,7 +157,7 @@ export class PanelCitas {
       consultorio,
       fecha,
       this.specialHours(),
-      this.citas().map((cita) => cita.hora),
+      [...this.citas().map((cita) => cita.hora), ...this.extraHours()],
     );
     return [
       {
@@ -141,7 +169,8 @@ export class PanelCitas {
             this.citas().find((cita) => cita.fecha === fecha && cita.hora === line.hora && cita.consultorio === consultorio) ??
             null;
           const bloqueo = !line.lunch && !cita ? blockFor(this.bloqueos(), consultorio, fecha, line.hora) : null;
-          return { ...line, cita, bloqueo };
+          const adicional = cita ? !!cita.adicional : this.extraHours().includes(line.hora);
+          return { ...line, cita, bloqueo, adicional };
         }),
       },
     ];
@@ -174,6 +203,35 @@ export class PanelCitas {
     }
     this.fecha.set(value);
     this.load();
+  }
+
+  protected openExtra(): void {
+    this.extraHour.set(this.extraOptions()[0]?.horas[0] ?? '');
+    this.choosingExtra.set(true);
+  }
+
+  protected chooseExtraHour(event: Event): void {
+    this.extraHour.set((event.target as HTMLSelectElement).value);
+  }
+
+  /** Agrega la fila de esa hora y deja el cursor en la cédula: se llena y se guarda como cualquier otra. */
+  protected addExtra(): void {
+    const hora = this.extraHour();
+    this.choosingExtra.set(false);
+    if (!hora) {
+      return;
+    }
+    this.extraHours.update((horas) => [...horas, hora]);
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLInputElement>(`input[aria-label="Cédula ${hora}"]`)?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  protected discardExtra(fecha: string, hora: string): void {
+    this.cancelLookup(rowKey(fecha, hora));
+    this.patchDraft(rowKey(fecha, hora), () => EMPTY_DRAFT);
+    this.extraHours.update((horas) => horas.filter((item) => item !== hora));
   }
 
   protected retry(): void {
@@ -332,6 +390,7 @@ export class PanelCitas {
     const key = rowKey(fecha, hora);
     const draft = this.draft(fecha, hora);
     const consultorio = this.activeConsultorio();
+    const adicional = cita ? !!cita.adicional : this.extraHours().includes(hora);
     const plan = planRowSave(draft, Boolean(cita));
     if (!consultorio || plan.type === 'idle') {
       return;
@@ -350,7 +409,7 @@ export class PanelCitas {
         : plan.type === 'write' && cita
           ? this.api.updateAppointment(cita.id, rowPayload(plan))
           : plan.type === 'write'
-            ? this.api.createAppointment({ ...rowPayload(plan), fecha, hora, consultorio })
+            ? this.api.createAppointment({ ...rowPayload(plan), fecha, hora, consultorio, ...(adicional ? { adicional } : {}) })
             : null;
     if (!request) {
       return;
@@ -363,7 +422,7 @@ export class PanelCitas {
       },
       error: (error: unknown) => {
         if (serverUnavailable(error)) {
-          this.keepLocal(fecha, hora, consultorio, plan, cita);
+          this.keepLocal(fecha, hora, consultorio, plan, cita, adicional);
           this.load();
           return;
         }
@@ -378,6 +437,7 @@ export class PanelCitas {
     consultorio: Consultorio,
     plan: ReturnType<typeof planRowSave>,
     cita: Appointment | null,
+    adicional: boolean,
   ): void {
     if (plan.type === 'clear' && cita) {
       forgetDemoAppointment(cita.id);
@@ -397,6 +457,7 @@ export class PanelCitas {
       observacion: plan.observacion,
       asistencia: plan.asistencia,
       origen: cita?.origen ?? 'MANUAL',
+      ...(adicional ? { adicional } : {}),
     };
     if (cita) {
       replaceDemoAppointment(next);
@@ -482,6 +543,7 @@ export class PanelCitas {
     this.loading.set(true);
     this.errorMessage.set('');
     this.example.set(false);
+    this.extraHours.set([]);
     this.loadBlocks(fecha);
     this.loadExceptions(fecha);
     this.api.appointments({ from: fecha, to: fecha, consultorio }).subscribe({

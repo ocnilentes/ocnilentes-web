@@ -84,6 +84,7 @@ export interface WireAppointment {
   notes: string | null;
   attendance: Asistencia | null;
   origin?: AppointmentOrigin;
+  additional?: boolean;
 }
 
 /** Respuesta de `/panel/patients/lookup`. */
@@ -270,6 +271,7 @@ export function appointmentFromWire(cita: WireAppointment): Appointment {
     observacion: cita.notes ?? '',
     asistencia: cita.attendance ?? null,
     ...(cita.origin ? { origen: cita.origin } : {}),
+    ...(cita.additional ? { adicional: true } : {}),
   };
 }
 
@@ -289,6 +291,7 @@ export function appointmentCreateToWire(cita: CreateAppointmentRequest) {
     time: cita.hora,
     office: cita.consultorio,
     ...appointmentUpdateToWire(cita),
+    ...(cita.adicional ? { additional: true } : {}),
   };
 }
 

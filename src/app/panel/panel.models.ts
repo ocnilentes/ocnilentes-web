@@ -42,6 +42,8 @@ export interface Appointment {
   observacion: string;
   asistencia: Asistencia | null;
   origen?: AppointmentOrigin;
+  /** Se atiende por fuera del horario a propósito (antes, después o en el almuerzo). */
+  adicional?: boolean;
 }
 
 export interface CreateAppointmentRequest {
@@ -53,6 +55,7 @@ export interface CreateAppointmentRequest {
   fecha: string;
   hora: string;
   consultorio: Consultorio;
+  adicional?: boolean;
 }
 
 export interface UpdateAppointmentRequest {
