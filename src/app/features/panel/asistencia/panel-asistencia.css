@@ -152,8 +152,16 @@
 }
 
 /* Acordeón: el título abre la tabla y cada fila abre su detalle. */
+.accordion-card {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+
 .accordion-head {
-  margin: 0 0 0.75rem;
+  margin: 0;
+  font-size: 1rem;
 }
 
 button.accordion {
@@ -163,8 +171,43 @@ button.accordion {
 }
 
 .accordion-head button.accordion {
+  justify-content: space-between;
   width: 100%;
+  min-height: 3.25rem;
+  padding: 0.75rem 1.1rem;
+  color: var(--text);
+  text-decoration: none;
+  border-radius: 0;
+}
+
+.accordion-head button.accordion:hover {
+  background: var(--bg);
+}
+
+/* El borde de la tarjeta recorta lo de afuera: el foco se dibuja por dentro. */
+.accordion-head button.accordion:focus-visible {
   border-radius: 1rem;
+  outline-offset: -3px;
+}
+
+.accordion-action {
+  display: inline-flex;
+  gap: 0.6rem;
+  align-items: center;
+  color: var(--action);
+  font-size: 0.85rem;
+}
+
+/* La tabla sigue dentro de la misma tarjeta, sin un segundo borde. */
+.accordion-card .table-scroll {
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+
+/* La primera columna empieza donde empieza el título. */
+.data-table.attendance-table > thead > tr > th:first-child,
+.data-table.attendance-table > tbody > tr:not(.detail) > td:first-child {
+  padding-left: 1.1rem;
 }
 
 .dia button.accordion {
@@ -180,14 +223,23 @@ button.accordion {
 }
 
 .chevron {
-  color: var(--action);
-  font-size: 1.3rem;
-  line-height: 1;
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: 0 0.15rem;
+  border: solid var(--action);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
   transition: transform 0.15s ease;
 }
 
+.accordion-action .chevron,
 [aria-expanded='true'] > .chevron {
-  transform: rotate(90deg);
+  transform: translateY(-0.1rem) rotate(45deg);
+}
+
+[aria-expanded='true'] > .accordion-action .chevron {
+  transform: translateY(0.1rem) rotate(-135deg);
 }
 
 .detail > td {

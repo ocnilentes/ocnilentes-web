@@ -144,23 +144,27 @@
     }
 
     @if (periodo() === 'DIA' ? report.pacientes.length > 0 : rows().length > 0) {
-      <h3 class="accordion-head">
-        <button type="button" class="ghost accordion" aria-controls="tabla-asistencia" [attr.aria-expanded]="tableOpen()" (click)="tableOpen.set(!tableOpen())">
-          <span class="chevron" aria-hidden="true">›</span>
-          @switch (periodo()) {
-            @case ('DIA') { Lista de pacientes ({{ report.pacientes.length }}) }
-            @case ('ANIO') { Detalle por mes }
-            @default { Detalle por día }
+      <section class="accordion-card">
+        <h3 class="accordion-head">
+          <button type="button" class="plain accordion" aria-controls="tabla-asistencia" [attr.aria-expanded]="tableOpen()" (click)="tableOpen.set(!tableOpen())">
+            <span>
+              @switch (periodo()) {
+                @case ('DIA') { Lista de pacientes ({{ report.pacientes.length }}) }
+                @case ('ANIO') { Detalle por mes }
+                @default { Detalle por día }
+              }
+            </span>
+            <span class="accordion-action" aria-hidden="true">{{ tableOpen() ? 'Ocultar' : 'Ver' }}<span class="chevron"></span></span>
+          </button>
+        </h3>
+        <div id="tabla-asistencia">
+          @if (tableOpen()) {
+            <div class="table-scroll unbounded" tabindex="0" role="region" aria-label="Detalle de la asistencia, desplazable">
+              <app-attendance-detail [periodo]="periodo()" [fecha]="report.desde" [initial]="report" />
+            </div>
           }
-        </button>
-      </h3>
-      <div id="tabla-asistencia">
-        @if (tableOpen()) {
-          <div class="table-scroll unbounded" tabindex="0" role="region" aria-label="Detalle de la asistencia, desplazable">
-            <app-attendance-detail [periodo]="periodo()" [fecha]="report.desde" [initial]="report" />
-          </div>
-        }
-      </div>
+        </div>
+      </section>
     }
   }
 </main>
