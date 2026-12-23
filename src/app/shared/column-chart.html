@@ -1,0 +1,54 @@
+@if (series().length > 1) {
+  <ul class="legend">
+    @for (serie of series(); track serie.name) {
+      <li><span class="swatch" [style.background]="serie.color"></span>{{ serie.name }}</li>
+    }
+  </ul>
+}
+<div class="chart" role="group" [attr.aria-label]="label()" [class.has-values]="showValues()">
+  @if (!showValues()) {
+    <div class="axis" aria-hidden="true">
+      @for (tick of ticks(); track tick) {
+        <span [style.bottom.%]="(tick / ticks().at(-1)!) * 100">{{ tick }}</span>
+      }
+    </div>
+  }
+  <div class="plot">
+    @for (tick of showValues() ? [0] : ticks(); track tick) {
+      <span class="gridline" [style.bottom.%]="(tick / ticks().at(-1)!) * 100"></span>
+    }
+    @for (bar of bars(); track bar.key) {
+      <div class="slot">
+        @if (clickable() && bar.total > 0) {
+          <button
+            type="button"
+            class="plain hit"
+            [attr.data-key]="bar.key"
+            [attr.aria-label]="'Ver ' + bar.description"
+            (click)="picked.emit(bar.key)"
+          ></button>
+        } @else {
+          <span class="hit" role="img" [attr.data-key]="bar.key" [attr.aria-label]="bar.description"></span>
+        }
+        <div class="stack" aria-hidden="true" [style.height.%]="bar.height">
+          @if (showValues()) {
+            <span class="value">{{ bar.total }}</span>
+          }
+          @for (segment of bar.segments; track $index) {
+            <span class="segment" [style.flex-grow]="segment.value" [style.background]="segment.color"></span>
+          }
+        </div>
+        <div class="tip" aria-hidden="true" [style.left.%]="bar.shift" [style.transform]="'translateX(-' + bar.shift + '%)'">
+          <strong>{{ bar.title }}</strong>
+          @if (series().length > 1) {
+            <span>Total: {{ bar.total }}</span>
+          }
+          @for (serie of series(); track serie.name; let index = $index) {
+            <span><i class="swatch" [style.background]="serie.color"></i>{{ serie.name }}: {{ bar.values[index] }}</span>
+          }
+        </div>
+        <span class="label" aria-hidden="true">{{ bar.showLabel ? bar.label : '' }}</span>
+      </div>
+    }
+  </div>
+</div>

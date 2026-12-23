@@ -6,12 +6,12 @@ import { bogotaToday } from '../../../panel/panel-access';
 import { PanelAsistencia } from './panel-asistencia';
 
 const TODAY = bogotaToday();
-const totals = (attended: number, unresolved = 0) => ({ attended, officeA: attended, officeB: 0, additional: 1, unresolved });
+const totals = (attended: number, unresolved = 0) => ({ attended, officeA: attended, officeB: 0, additional: 1, whatsapp: 1, absent: 0, cancelled: 0, unresolved });
 const visit = (id: string, patientName: string, additional = false) => ({
   id, time: '08:20', office: 'A', patientName, documentNumber: '1000000001', additional,
 });
 const report = (overrides: object = {}) => ({
-  from: TODAY, to: TODAY, totals: totals(0), buckets: [], patients: [], unresolved: [], ...overrides,
+  from: TODAY, to: TODAY, totals: totals(0), previous: null, buckets: [], hours: [], patients: [], unresolved: [], ...overrides,
 });
 
 describe('PanelAsistencia', () => {
@@ -76,6 +76,29 @@ describe('PanelAsistencia', () => {
     (root.querySelector(`tr[data-row="${day}"] button`) as HTMLButtonElement).click();
     answer('DAY', day, report({ totals: totals(1), patients: [visit('1', 'Ana Pérez')] }));
     expect(root.textContent).toContain('Ana Pérez');
+  });
+
+  it('shows the rate, the comparison and the three charts', () => {
+    const { root, press, answer } = setup();
+    answer('DAY', TODAY, report());
+    expect(root.querySelector('app-column-chart')).toBeNull();
+    press('Año');
+    answer('YEAR', TODAY, report());
+    press('Anterior');
+    const year = shiftPeriod('ANIO', TODAY, -1);
+    const data = { ...totals(9), absent: 3, cancelled: 2 };
+    answer('YEAR', year, report({
+      totals: data, previous: { from: shiftPeriod('ANIO', year, -1), attended: 6 },
+      buckets: [{ from: year, totals: data }], hours: [{ hour: 8, attended: 9 }],
+    }));
+    const text = root.querySelector('.totals')!.textContent;
+    expect(text).toContain('75 %');
+    expect(text).toContain('De 12 citas cerradas');
+    expect(text).toContain('50 % más que en ');
+    expect(Array.from(root.querySelectorAll('.outcome-value')).map((e) => e.textContent)).toEqual(['9', '3', '2', '0']);
+    expect(root.querySelectorAll('app-column-chart')).toHaveLength(2);
+    (root.querySelector(`button[data-key="${year}"]`) as HTMLButtonElement).click();
+    answer('MONTH', year, report());
   });
 
   it('does not go past the current period and keeps only the last answer', () => {

@@ -491,6 +491,9 @@ export interface WireAttendanceTotals {
   officeA: number;
   officeB: number;
   additional: number;
+  whatsapp: number;
+  absent: number;
+  cancelled: number;
   unresolved: number;
 }
 
@@ -507,7 +510,9 @@ export interface WireAttendanceReport {
   from: string;
   to: string;
   totals: WireAttendanceTotals;
+  previous: { from: string; attended: number } | null;
   buckets: { from: string; totals: WireAttendanceTotals }[];
+  hours: { hour: number; attended: number }[];
   patients: WireAttendanceVisit[];
   unresolved: WireAttendanceVisit[];
 }
@@ -529,6 +534,9 @@ function attendanceTotalsFromWire(totals: WireAttendanceTotals): AttendanceTotal
     consultorioA: totals.officeA,
     consultorioB: totals.officeB,
     adicionales: totals.additional,
+    whatsapp: totals.whatsapp,
+    noAsistieron: totals.absent,
+    cancelaron: totals.cancelled,
     sinCerrar: totals.unresolved,
   };
 }
@@ -549,6 +557,8 @@ export function attendanceReportFromWire(report: WireAttendanceReport): Attendan
     desde: report.from,
     hasta: report.to,
     totales: attendanceTotalsFromWire(report.totals),
+    anterior: report.previous && { desde: report.previous.from, asistieron: report.previous.attended },
+    horas: report.hours.map((row) => ({ hora: row.hour, asistieron: row.attended })),
     renglones: report.buckets.map((row) => ({ desde: row.from, totales: attendanceTotalsFromWire(row.totals) })),
     pacientes: report.patients.map(attendanceVisitFromWire),
     sinCerrar: report.unresolved.map(attendanceVisitFromWire),

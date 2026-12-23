@@ -34,22 +34,46 @@
       <button type="button" class="ghost" (click)="load()">Volver a intentar</button>
     </div>
   } @else if (report(); as report) {
-    <dl class="totals">
+    <dl class="totals attendance-totals">
       <div class="total-commission">
         <dt>Pacientes que asistieron</dt>
         <dd>{{ report.totales.asistieron }}</dd>
+        @if (comparison()) {
+          <dd class="tile-note">{{ comparison() }}</dd>
+        }
       </div>
       <div>
-        <dt>Consultorio A</dt>
+        <dt>Porcentaje de asistencia</dt>
+        @if (rate(); as rate) {
+          <dd>{{ rate.percent }} %</dd>
+          <dd class="tile-note">De {{ rate.closed }} {{ rate.closed === 1 ? 'cita cerrada' : 'citas cerradas' }}, sin contar canceladas</dd>
+        } @else {
+          <dd>—</dd>
+        }
+      </div>
+      <div>
+        <dt>No asistieron</dt>
+        <dd>{{ report.totales.noAsistieron }}</dd>
+      </div>
+      <div>
+        <dt>Cancelaron</dt>
+        <dd>{{ report.totales.cancelaron }}</dd>
+      </div>
+      <div>
+        <dt>Asistieron al consultorio A</dt>
         <dd>{{ report.totales.consultorioA }}</dd>
       </div>
       <div>
-        <dt>Consultorio B</dt>
+        <dt>Asistieron al consultorio B</dt>
         <dd>{{ report.totales.consultorioB }}</dd>
       </div>
       <div>
-        <dt>De ellos, adicionales</dt>
+        <dt>Asistieron como adicionales</dt>
         <dd>{{ report.totales.adicionales }}</dd>
+      </div>
+      <div>
+        <dt>Asistieron y agendaron por WhatsApp</dt>
+        <dd>{{ report.totales.whatsapp }}</dd>
       </div>
     </dl>
 
@@ -102,9 +126,49 @@
     } @else if (rows().length === 0) {
       <div class="state">
         <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
-        <p>No hay pacientes marcados «Asistió» en este período.</p>
+        <p>No hay citas cerradas ni canceladas en este período.</p>
       </div>
     } @else {
+      <div class="charts">
+        @if (report.totales.asistieron > 0) {
+          <section class="chart-card wide">
+            <h3>Pacientes que asistieron por {{ periodo() === 'ANIO' ? 'mes' : 'día' }}</h3>
+            <p class="hint">Pulsa una columna para ver {{ periodo() === 'ANIO' ? 'ese mes' : 'ese día' }}.</p>
+            <app-column-chart
+              label="Pacientes que asistieron, por consultorio"
+              [columns]="officeColumns()"
+              [series]="officeSeries"
+              [clickable]="true"
+              (picked)="openRow($event)"
+            />
+          </section>
+        }
+        <section class="chart-card">
+          <h3>Resultado de las citas</h3>
+          <ul class="outcomes">
+            @for (row of outcomes(); track row.name) {
+              <li [title]="row.name + ': ' + row.value + ' (' + row.share + ')'">
+                <span class="outcome-name">{{ row.name }}</span>
+                <span class="track"><span class="bar" [style.width.%]="row.width"></span></span>
+                <span class="outcome-value">{{ row.value }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+        @if (report.totales.asistieron > 0) {
+          <section class="chart-card">
+            <h3>Horas con más pacientes</h3>
+            <p class="hint">Según la hora de la cita.</p>
+            <app-column-chart
+              label="Pacientes que asistieron, por hora"
+              [columns]="hourColumns()"
+              [series]="hourSeries"
+              [showValues]="true"
+            />
+          </section>
+        }
+      </div>
+
       <div class="table-scroll" tabindex="0" role="region" aria-label="Asistencia del período, desplazable">
         <table class="data-table attendance-table">
           <thead>
@@ -114,6 +178,8 @@
               <th scope="col" class="number">Consultorio A</th>
               <th scope="col" class="number">Consultorio B</th>
               <th scope="col" class="number">Adicionales</th>
+              <th scope="col" class="number">No asistieron</th>
+              <th scope="col" class="number">Cancelaron</th>
               <th scope="col" class="number">Sin cerrar</th>
               <th scope="col"><span class="visually-hidden">Detalle</span></th>
             </tr>
@@ -126,6 +192,8 @@
                 <td class="number">{{ row.totales.consultorioA }}</td>
                 <td class="number">{{ row.totales.consultorioB }}</td>
                 <td class="number">{{ row.totales.adicionales }}</td>
+                <td class="number">{{ row.totales.noAsistieron }}</td>
+                <td class="number">{{ row.totales.cancelaron }}</td>
                 <td class="number">{{ row.totales.sinCerrar }}</td>
                 <td>
                   <button type="button" class="ghost small" [attr.aria-label]="'Ver ' + rowLabel(row.desde)" (click)="openRow(row.desde)">

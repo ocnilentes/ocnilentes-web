@@ -318,12 +318,16 @@ export interface CommissionReport {
 
 export type AttendancePeriod = 'DIA' | 'SEMANA' | 'MES' | 'ANIO';
 
-/** `consultorioA`, `consultorioB` y `adicionales` son parte de `asistieron`; `sinCerrar` no. */
+/** `consultorioA`, `consultorioB`, `adicionales` y `whatsapp` son parte de `asistieron`; los demás no. */
 export interface AttendanceTotals {
   asistieron: number;
   consultorioA: number;
   consultorioB: number;
   adicionales: number;
+  /** Pidieron la cita por el bot. */
+  whatsapp: number;
+  noAsistieron: number;
+  cancelaron: number;
   /** Ya pasó su hora y nadie marcó si el paciente asistió. */
   sinCerrar: number;
 }
@@ -342,8 +346,12 @@ export interface AttendanceReport {
   desde: string;
   hasta: string;
   totales: AttendanceTotals;
+  /** Período anterior (hasta la misma fecha si el actual sigue en curso); null en el día. */
+  anterior: { desde: string; asistieron: number } | null;
   /** Un renglón por día (semana, mes) o por mes (año); vacío en el día. */
   renglones: { desde: string; totales: AttendanceTotals }[];
+  /** Pacientes que asistieron según la hora de su cita; vacío en el día. */
+  horas: { hora: number; asistieron: number }[];
   /** Solo en el día. */
   pacientes: AttendanceVisit[];
   /** Solo en el día. */

@@ -48,6 +48,32 @@ export function periodLabel(periodo: AttendancePeriod, iso: string): string {
   }
 }
 
+/** «12 % más que en noviembre a la misma fecha»; vacío si antes no hubo pacientes con que comparar. */
+export function comparisonLabel(
+  periodo: AttendancePeriod,
+  asistieron: number,
+  anterior: { desde: string; asistieron: number },
+  enCurso: boolean,
+): string {
+  if (periodo === 'DIA' || anterior.asistieron === 0) {
+    return '';
+  }
+  const before = {
+    SEMANA: 'la semana anterior',
+    MES: `en ${monthLabel(anterior.desde).toLocaleLowerCase('es-CO')}`,
+    ANIO: `en ${anterior.desde.slice(0, 4)}`,
+  }[periodo];
+  const until = enCurso ? ' a la misma fecha' : '';
+  const change = Math.round(((asistieron - anterior.asistieron) / anterior.asistieron) * 100);
+  return change === 0
+    ? `Casi igual que ${before}${until}`
+    : `${Math.abs(change)} % ${change > 0 ? 'más' : 'menos'} que ${before}${until}`;
+}
+
+export function isSunday(iso: string): boolean {
+  return weekdayOf(iso) === 0;
+}
+
 export function dayLabel(iso: string): string {
   return `${named(iso, { weekday: 'long' })} ${formatIsoDate(iso)}`;
 }
