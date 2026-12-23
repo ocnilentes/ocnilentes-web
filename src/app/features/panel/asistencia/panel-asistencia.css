@@ -54,6 +54,11 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+/* Son siete: la principal ocupa dos espacios y no queda un hueco. */
+.attendance-totals .total-commission {
+  grid-column: span 2;
+}
+
 @media (max-width: 60rem) {
   .attendance-totals {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -124,4 +129,81 @@
 .outcome-value {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+/* Lo que se despliega empuja la página; no se esconde en una caja con su propia barra. */
+.unbounded {
+  max-height: none;
+}
+
+.items.attendance-table {
+  min-width: 0;
+}
+
+.items.attendance-table th,
+.items.attendance-table td {
+  padding-right: 0.5rem;
+  padding-left: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.items.attendance-table .number {
+  text-align: right;
+}
+
+/* Acordeón: el título abre la tabla y cada fila abre su detalle. */
+.accordion-head {
+  margin: 0 0 0.75rem;
+}
+
+button.accordion {
+  gap: 0.6rem;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.accordion-head button.accordion {
+  width: 100%;
+  border-radius: 1rem;
+}
+
+.dia button.accordion {
+  min-height: 2.25rem;
+  padding: 0.2rem 0.5rem 0.2rem 0;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.dia button.accordion:hover {
+  color: var(--action);
+}
+
+.chevron {
+  color: var(--action);
+  font-size: 1.3rem;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+
+[aria-expanded='true'] > .chevron {
+  transform: rotate(90deg);
+}
+
+.detail > td {
+  padding: 0.25rem 0 0.75rem 1.5rem;
+}
+
+.detail-state {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  white-space: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
 }

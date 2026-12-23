@@ -74,6 +74,8 @@
 .slot .hit {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   min-height: 0;
   padding: 0;
   background: transparent;
@@ -143,6 +145,12 @@
 .slot:hover .tip,
 .hit:focus-visible ~ .tip {
   display: grid;
+}
+
+@media (max-width: 40rem) {
+  .label.wide-only {
+    display: none;
+  }
 }
 
 @media (forced-colors: active) {
