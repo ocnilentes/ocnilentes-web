@@ -118,6 +118,37 @@
   }
 }
 
+/* Adicional: cita por fuera del horario (texto + color, nunca solo color). */
+.extra-tag {
+  display: block;
+  width: fit-content;
+  padding: 0.1rem 0.5rem;
+  color: #5b2a9d;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.4;
+  background: #f0e8fd;
+  border-radius: var(--radius-pill);
+}
+
+.add-extra {
+  min-height: 2.5rem;
+  padding-inline: 1.1rem;
+}
+
+.row-save.discard {
+  display: block;
+  width: 100%;
+  margin-top: 0.35rem;
+}
+
+.extra-hour {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--text);
+  font-weight: 600;
+}
+
 /* Marca a la izquierda de la fila según la asistencia. */
 .agenda tr.tone-confirmado .hora {
   box-shadow: inset 4px 0 0 #2d68f9;
