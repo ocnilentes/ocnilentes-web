@@ -1,0 +1,51 @@
+/* Asistencia: usa los totales de Comisiones y agrega el aviso de citas sin cerrar. */
+
+/* En el celular los cuatro períodos no caben en una línea: pasan a la siguiente. */
+.periods {
+  flex-wrap: wrap;
+  max-width: 100%;
+  margin-bottom: 1.25rem;
+  border-radius: 1.5rem;
+}
+
+.attendance-table {
+  min-width: 40rem;
+}
+
+.attendance-table .hora,
+.attendance-table .dia {
+  font-weight: 700;
+}
+
+.attendance-table .strong {
+  font-weight: 800;
+  color: var(--brand-deep);
+}
+
+.pending {
+  margin-bottom: 1.25rem;
+  padding: 0.9rem 1.1rem;
+  color: #7a4b00;
+  background: #fff1cc;
+  border-radius: 1rem;
+}
+
+.panel-card .pending p {
+  margin: 0;
+  color: inherit;
+}
+
+.pending ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.extra-tag {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  color: #5b2a9d;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: #f0e8fd;
+  border-radius: var(--radius-pill);
+}

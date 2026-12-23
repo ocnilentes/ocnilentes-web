@@ -1,0 +1,142 @@
+<main class="panel-card">
+  <header class="view-head">
+    <div>
+      <h1>Asistencia</h1>
+      <p class="lead">Pacientes que asistieron a su cita. Solo cuentan los marcados «Asistió» en Citas.</p>
+    </div>
+    <div class="toolbar" role="group" aria-label="Fecha del reporte">
+      <button type="button" class="ghost week-nav" aria-label="Anterior" (click)="move(-1)">‹</button>
+      <button type="button" class="today" [attr.aria-pressed]="isCurrent()" (click)="showCurrent()">
+        @switch (periodo()) {
+          @case ('DIA') { Hoy }
+          @case ('SEMANA') { Esta semana }
+          @case ('MES') { Este mes }
+          @case ('ANIO') { Este año }
+        }
+      </button>
+      <button type="button" class="ghost week-nav" aria-label="Siguiente" [disabled]="isCurrent()" (click)="move(1)">›</button>
+      <input type="date" aria-label="Ver el período de este día" [max]="today" [value]="fecha()" (change)="chooseDay($event)" />
+    </div>
+  </header>
+
+  <app-segmented-toggle class="periods" label="Período" [options]="periods" [value]="periodo()" (picked)="choosePeriod($event)" />
+
+  <div class="section-head">
+    <h2>{{ heading() }}</h2>
+  </div>
+
+  @if (loading()) {
+    <p class="state" role="status">Cargando reporte…</p>
+  } @else if (errorMessage()) {
+    <div class="state">
+      <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
+      <p class="notice" role="alert">{{ errorMessage() }}</p>
+      <button type="button" class="ghost" (click)="load()">Volver a intentar</button>
+    </div>
+  } @else if (report(); as report) {
+    <dl class="totals">
+      <div class="total-commission">
+        <dt>Pacientes que asistieron</dt>
+        <dd>{{ report.totales.asistieron }}</dd>
+      </div>
+      <div>
+        <dt>Consultorio A</dt>
+        <dd>{{ report.totales.consultorioA }}</dd>
+      </div>
+      <div>
+        <dt>Consultorio B</dt>
+        <dd>{{ report.totales.consultorioB }}</dd>
+      </div>
+      <div>
+        <dt>De ellos, adicionales</dt>
+        <dd>{{ report.totales.adicionales }}</dd>
+      </div>
+    </dl>
+
+    @if (report.totales.sinCerrar > 0) {
+      <div class="pending">
+        <p>
+          <strong>{{ report.totales.sinCerrar === 1 ? 'Hay 1 cita sin cerrar.' : 'Hay ' + report.totales.sinCerrar + ' citas sin cerrar.' }}</strong>
+          No suman hasta marcar en Citas si el paciente asistió.
+        </p>
+        @if (report.sinCerrar.length > 0) {
+          <ul>
+            @for (cita of report.sinCerrar; track cita.id) {
+              <li>{{ cita.hora }} · Consultorio {{ cita.consultorio }} · {{ cita.nombre }}</li>
+            }
+          </ul>
+        }
+      </div>
+    }
+
+    @if (periodo() === 'DIA') {
+      @if (report.pacientes.length === 0) {
+        <div class="state">
+          <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
+          <p>Ese día no hay pacientes marcados «Asistió».</p>
+        </div>
+      } @else {
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Pacientes que asistieron, desplazable">
+          <table class="data-table attendance-table">
+            <thead>
+              <tr>
+                <th scope="col">Hora</th>
+                <th scope="col">Paciente</th>
+                <th scope="col">Cédula</th>
+                <th scope="col">Consultorio</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (cita of report.pacientes; track cita.id) {
+                <tr>
+                  <td class="hora">{{ cita.hora }}</td>
+                  <td>{{ cita.nombre }} @if (cita.adicional) {<span class="extra-tag">Adicional</span>}</td>
+                  <td>{{ cita.cedula || '—' }}</td>
+                  <td>Consultorio {{ cita.consultorio }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    } @else if (rows().length === 0) {
+      <div class="state">
+        <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
+        <p>No hay pacientes marcados «Asistió» en este período.</p>
+      </div>
+    } @else {
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Asistencia del período, desplazable">
+        <table class="data-table attendance-table">
+          <thead>
+            <tr>
+              <th scope="col">{{ periodo() === 'ANIO' ? 'Mes' : 'Día' }}</th>
+              <th scope="col" class="number">Asistieron</th>
+              <th scope="col" class="number">Consultorio A</th>
+              <th scope="col" class="number">Consultorio B</th>
+              <th scope="col" class="number">Adicionales</th>
+              <th scope="col" class="number">Sin cerrar</th>
+              <th scope="col"><span class="visually-hidden">Detalle</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.desde) {
+              <tr [attr.data-row]="row.desde">
+                <td class="dia">{{ rowLabel(row.desde) }}</td>
+                <td class="number strong">{{ row.totales.asistieron }}</td>
+                <td class="number">{{ row.totales.consultorioA }}</td>
+                <td class="number">{{ row.totales.consultorioB }}</td>
+                <td class="number">{{ row.totales.adicionales }}</td>
+                <td class="number">{{ row.totales.sinCerrar }}</td>
+                <td>
+                  <button type="button" class="ghost small" [attr.aria-label]="'Ver ' + rowLabel(row.desde)" (click)="openRow(row.desde)">
+                    {{ periodo() === 'ANIO' ? 'Ver mes' : 'Ver día' }}
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</main>

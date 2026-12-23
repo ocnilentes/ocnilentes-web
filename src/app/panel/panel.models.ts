@@ -316,6 +316,40 @@ export interface CommissionReport {
   sinAsignar: SellerCommission | null;
 }
 
+export type AttendancePeriod = 'DIA' | 'SEMANA' | 'MES' | 'ANIO';
+
+/** `consultorioA`, `consultorioB` y `adicionales` son parte de `asistieron`; `sinCerrar` no. */
+export interface AttendanceTotals {
+  asistieron: number;
+  consultorioA: number;
+  consultorioB: number;
+  adicionales: number;
+  /** Ya pasó su hora y nadie marcó si el paciente asistió. */
+  sinCerrar: number;
+}
+
+export interface AttendanceVisit {
+  id: string;
+  hora: string;
+  consultorio: Consultorio;
+  nombre: string;
+  cedula: string;
+  adicional: boolean;
+}
+
+/** Pacientes que asistieron en un período. */
+export interface AttendanceReport {
+  desde: string;
+  hasta: string;
+  totales: AttendanceTotals;
+  /** Un renglón por día (semana, mes) o por mes (año); vacío en el día. */
+  renglones: { desde: string; totales: AttendanceTotals }[];
+  /** Solo en el día. */
+  pacientes: AttendanceVisit[];
+  /** Solo en el día. */
+  sinCerrar: AttendanceVisit[];
+}
+
 export type PanelPath =
   | 'citas'
   | 'bloqueos'
@@ -324,7 +358,8 @@ export type PanelPath =
   | 'usuarios'
   | 'vendedores'
   | 'reportes'
-  | 'reportes/comisiones';
+  | 'reportes/comisiones'
+  | 'reportes/asistencia';
 
 export interface PanelModule {
   path: PanelPath;
