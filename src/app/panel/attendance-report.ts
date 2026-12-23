@@ -78,6 +78,11 @@ export function dayLabel(iso: string): string {
   return `${named(iso, { weekday: 'long' })} ${formatIsoDate(iso)}`;
 }
 
+/** Nombre de un renglón: el mes en el reporte del año; el día en los demás. */
+export function rowLabel(periodo: AttendancePeriod, desde: string): string {
+  return periodo === 'ANIO' ? monthLabel(desde) : dayLabel(desde);
+}
+
 export function monthLabel(iso: string): string {
   return named(iso, { month: 'long' });
 }

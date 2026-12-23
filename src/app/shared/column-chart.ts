@@ -56,6 +56,8 @@ export class ColumnChart {
       total: total(column),
       height: (total(column) / top) * 100,
       showLabel: index % every === 0,
+      // En pantallas angostas doce rótulos se pisan: queda uno de cada dos.
+      wideOnly: every === 1 && columns.length > 8 && index % 2 === 1,
       // El detalle se corre con la columna: a la izquierda en la primera, a la derecha en la última.
       shift: columns.length > 1 ? (index / (columns.length - 1)) * 100 : 50,
       segments: column.values

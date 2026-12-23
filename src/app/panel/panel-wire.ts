@@ -491,7 +491,6 @@ export interface WireAttendanceTotals {
   officeA: number;
   officeB: number;
   additional: number;
-  whatsapp: number;
   absent: number;
   cancelled: number;
   unresolved: number;
@@ -534,7 +533,6 @@ function attendanceTotalsFromWire(totals: WireAttendanceTotals): AttendanceTotal
     consultorioA: totals.officeA,
     consultorioB: totals.officeB,
     adicionales: totals.additional,
-    whatsapp: totals.whatsapp,
     noAsistieron: totals.absent,
     cancelaron: totals.cancelled,
     sinCerrar: totals.unresolved,

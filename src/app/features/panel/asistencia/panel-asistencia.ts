@@ -1,11 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { comparisonLabel, dayLabel, isSunday, monthLabel, periodLabel, periodStart, shiftPeriod } from '../../../panel/attendance-report';
+import { comparisonLabel, dayLabel, isSunday, periodLabel, periodStart, rowLabel, shiftPeriod } from '../../../panel/attendance-report';
 import { apiErrorMessage } from '../../../panel/auth.interceptor';
 import { bogotaToday } from '../../../panel/panel-access';
 import { PanelApi } from '../../../panel/panel-api.service';
-import { AttendancePeriod, AttendanceReport, AttendanceTotals } from '../../../panel/panel.models';
+import { AttendancePeriod, AttendanceReport } from '../../../panel/panel.models';
 import { ChartColumn, ChartSeries, ColumnChart } from '../../../shared/column-chart';
 import { SegmentedOption, SegmentedToggle } from '../../../shared/segmented-toggle';
+import { AttendanceDetail, hasData } from './attendance-detail';
 
 /**
  * Pacientes que asistieron por día, semana (lunes a sábado), mes o año. Se calcula al abrirlo: si se corrige
@@ -13,7 +14,7 @@ import { SegmentedOption, SegmentedToggle } from '../../../shared/segmented-togg
  */
 @Component({
   selector: 'app-panel-asistencia',
-  imports: [SegmentedToggle, ColumnChart],
+  imports: [SegmentedToggle, ColumnChart, AttendanceDetail],
   templateUrl: './panel-asistencia.html',
   // Mismos totales y encabezado que Comisiones.
   styleUrls: ['../comisiones/panel-comisiones.css', './panel-asistencia.css'],
@@ -35,10 +36,17 @@ export class PanelAsistencia {
   protected readonly errorMessage = signal('');
   protected readonly report = signal<AttendanceReport | null>(null);
 
+  /** El detalle se despliega; en el día la lista ya sale abierta. */
+  protected readonly tableOpen = signal(true);
+  /** Con varias citas sin cerrar, la lista empieza cerrada para no ocupar la pantalla. */
+  protected readonly pendingOpen = signal(false);
+
   protected readonly heading = computed(() => periodLabel(this.periodo(), this.fecha()));
   protected readonly isCurrent = computed(
     () => periodStart(this.periodo(), this.fecha()) === periodStart(this.periodo(), this.today),
   );
+  /** Un domingo, el día siguiente es el lunes: todavía no se puede ver. */
+  protected readonly canMoveNext = computed(() => shiftPeriod(this.periodo(), this.fecha(), 1) <= this.today);
   /** Los días sin citas (domingos, festivos, días que no han llegado) no se listan. */
   protected readonly rows = computed(() =>
     (this.report()?.renglones ?? []).filter((row) => hasData(row.totales)),
@@ -53,7 +61,7 @@ export class PanelAsistencia {
   protected readonly comparison = computed(() => {
     const report = this.report();
     return report?.anterior
-      ? comparisonLabel(this.periodo(), report.totales.asistieron, report.anterior, this.isCurrent())
+      ? comparisonLabel(this.periodo(), report.totales.asistieron, report.anterior, report.hasta >= this.today)
       : '';
   });
 
@@ -69,7 +77,7 @@ export class PanelAsistencia {
       .map((row) => ({
         key: row.desde,
         label: this.shortLabel(row.desde),
-        title: this.rowLabel(row.desde),
+        title: rowLabel(this.periodo(), row.desde),
         values: [row.totales.consultorioA, row.totales.consultorioB],
       })),
   );
@@ -114,7 +122,7 @@ export class PanelAsistencia {
   protected move(step: 1 | -1): void {
     const next = shiftPeriod(this.periodo(), this.fecha(), step);
     if (next <= this.today) {
-      this.show(this.periodo(), next);
+      this.showStart(this.periodo(), next);
     }
   }
 
@@ -125,25 +133,23 @@ export class PanelAsistencia {
   }
 
   protected chooseDay(event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value) && value <= this.today && value !== this.fecha()) {
-      this.show(this.periodo(), value);
+    const input = event.target as HTMLInputElement;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.value) || input.value > this.today) {
+      input.value = this.fecha();
+    } else if (input.value !== this.fecha()) {
+      this.show(this.periodo(), input.value);
     }
   }
 
   /** Del año se pasa al mes; de la semana o el mes, al día. */
   protected openRow(desde: string): void {
-    this.show(this.periodo() === 'ANIO' ? 'MES' : 'DIA', desde);
-  }
-
-  protected rowLabel(desde: string): string {
-    return this.periodo() === 'ANIO' ? monthLabel(desde) : dayLabel(desde);
+    this.showStart(this.periodo() === 'ANIO' ? 'MES' : 'DIA', desde);
   }
 
   private shortLabel(desde: string): string {
     switch (this.periodo()) {
       case 'ANIO':
-        return monthLabel(desde).slice(0, 3);
+        return rowLabel('ANIO', desde).slice(0, 3);
       case 'SEMANA':
         return `${dayLabel(desde).slice(0, 3)} ${Number(desde.slice(8))}`;
       default:
@@ -172,15 +178,19 @@ export class PanelAsistencia {
     });
   }
 
+  /** Abre un período por su primer día. Si es el actual, guarda hoy: al volver a «Día» se ve hoy, no el día 1. */
+  private showStart(periodo: AttendancePeriod, desde: string): void {
+    const current = periodStart(periodo, desde) === periodStart(periodo, this.today);
+    this.show(periodo, current ? this.today : desde);
+  }
+
   private show(periodo: AttendancePeriod, fecha: string): void {
-    // Dentro del período actual se guarda el día de hoy: al volver a «Día» se ve hoy, no el día 1.
-    const current = periodStart(periodo, fecha) === periodStart(periodo, this.today);
+    if (periodo !== this.periodo()) {
+      this.tableOpen.set(periodo === 'DIA');
+    }
+    this.pendingOpen.set(false);
     this.periodo.set(periodo);
-    this.fecha.set(current ? this.today : fecha);
+    this.fecha.set(fecha);
     this.load();
   }
-}
-
-function hasData(totals: AttendanceTotals): boolean {
-  return totals.asistieron + totals.noAsistieron + totals.cancelaron + totals.sinCerrar > 0;
 }
