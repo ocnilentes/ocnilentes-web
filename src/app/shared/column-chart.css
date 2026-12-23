@@ -1,0 +1,153 @@
+:host {
+  display: block;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  list-style: none;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-right: 0.4rem;
+  border-radius: 3px;
+}
+
+.chart {
+  display: flex;
+  gap: 0.5rem;
+  height: 13rem;
+  padding: 0.5rem 0 1.6rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.chart.has-values {
+  padding-top: 1.6rem;
+}
+
+.axis {
+  position: relative;
+  width: 2.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.axis span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+}
+
+.plot {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.gridline {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--line);
+}
+
+.slot {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+}
+
+/* La zona sensible es toda la franja, no solo la barra. */
+.slot .hit {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0.4rem;
+}
+
+.slot:hover .hit,
+.slot .hit:focus-visible {
+  background: rgb(45 104 249 / 8%);
+}
+
+.stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 70%;
+  max-width: 24px;
+  pointer-events: none;
+}
+
+.segment {
+  flex: 1 1 0;
+  min-height: 2px;
+}
+
+.stack .segment:first-child,
+.value + .segment {
+  border-radius: 4px 4px 0 0;
+}
+
+.value {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  padding-bottom: 0.2rem;
+  color: var(--text);
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+
+.label {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 50%;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.tip {
+  position: absolute;
+  bottom: calc(100% - 2.5rem);
+  z-index: 2;
+  display: none;
+  gap: 0.15rem;
+  padding: 0.5rem 0.75rem;
+  color: var(--text);
+  font-size: 0.82rem;
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  box-shadow: var(--shadow);
+}
+
+.slot:hover .tip,
+.hit:focus-visible ~ .tip {
+  display: grid;
+}
+
+@media (forced-colors: active) {
+  .segment,
+  .swatch {
+    border: 1px solid CanvasText;
+  }
+}

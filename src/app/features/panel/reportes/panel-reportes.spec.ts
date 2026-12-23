@@ -26,7 +26,7 @@ describe('PanelReportes', () => {
     harness.detectChanges();
     await harness.fixture.whenStable();
     const tabs = Array.from(harness.routeNativeElement!.ownerDocument.querySelectorAll('nav[aria-label="Reportes"] a'));
-    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Comisiones']);
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Comisiones', 'Asistencia']);
     expect(tabs[0].getAttribute('aria-current')).toBe('page');
   });
 

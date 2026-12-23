@@ -67,7 +67,10 @@ const VENDEDORES: PanelModule = { path: 'vendedores', label: 'Vendedores' };
 const REPORTES: PanelModule = {
   path: 'reportes',
   label: 'Reportes',
-  children: [{ path: 'reportes/comisiones', label: 'Comisiones' }],
+  children: [
+    { path: 'reportes/comisiones', label: 'Comisiones' },
+    { path: 'reportes/asistencia', label: 'Asistencia' },
+  ],
 };
 
 /** SUPER_ADMIN ve lo mismo que ADMIN. Un rol desconocido (`SIN_ACCESO`) no ve nada. */
