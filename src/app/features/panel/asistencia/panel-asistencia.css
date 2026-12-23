@@ -23,6 +23,11 @@
 }
 
 .pending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: center;
+  justify-content: space-between;
   margin-bottom: 1.25rem;
   padding: 0.9rem 1.1rem;
   color: #7a4b00;
@@ -31,12 +36,14 @@
 }
 
 .panel-card .pending p {
+  flex: 1 1 14rem;
   margin: 0;
   color: inherit;
 }
 
 .pending ul {
-  margin: 0.5rem 0 0;
+  flex-basis: 100%;
+  margin: 0.25rem 0 0;
   padding-left: 1.2rem;
 }
 
@@ -231,6 +238,22 @@ button.accordion {
   border-width: 0 2px 2px 0;
   transform: rotate(-45deg);
   transition: transform 0.15s ease;
+}
+
+button.pending-toggle {
+  min-height: 2rem;
+  padding: 0.2rem 0.4rem;
+  text-decoration: none;
+}
+
+.pending-toggle .accordion-action {
+  color: inherit;
+}
+
+button.pending-toggle,
+.pending-toggle .chevron {
+  color: #7a4b00;
+  border-color: currentcolor;
 }
 
 .accordion-action .chevron,

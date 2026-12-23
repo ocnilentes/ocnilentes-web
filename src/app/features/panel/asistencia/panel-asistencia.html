@@ -79,8 +79,20 @@
           <strong>{{ report.totales.sinCerrar === 1 ? 'Hay 1 cita sin cerrar.' : 'Hay ' + report.totales.sinCerrar + ' citas sin cerrar.' }}</strong>
           No suman hasta marcar en Citas si el paciente asistió.
         </p>
-        @if (report.sinCerrar.length > 0) {
-          <ul>
+        @if (report.sinCerrar.length > 1) {
+          <button
+            type="button"
+            class="plain accordion pending-toggle"
+            aria-controls="citas-sin-cerrar"
+            [attr.aria-expanded]="pendingOpen()"
+            [attr.aria-label]="(pendingOpen() ? 'Ocultar' : 'Ver') + ' las citas sin cerrar'"
+            (click)="pendingOpen.set(!pendingOpen())"
+          >
+            <span class="accordion-action">{{ pendingOpen() ? 'Ocultar' : 'Ver' }}<span class="chevron"></span></span>
+          </button>
+        }
+        @if (report.sinCerrar.length === 1 || (report.sinCerrar.length > 1 && pendingOpen())) {
+          <ul id="citas-sin-cerrar">
             @for (cita of report.sinCerrar; track cita.id) {
               <li>{{ cita.hora }} · Consultorio {{ cita.consultorio }} · {{ cita.nombre }}</li>
             }

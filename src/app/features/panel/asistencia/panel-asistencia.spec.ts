@@ -58,6 +58,17 @@ describe('PanelAsistencia', () => {
     expect(root.querySelector('.pending li')?.textContent).toContain('Sofía Ruiz');
   });
 
+  it('folds the list when several appointments are not closed', () => {
+    const { root, press, answer } = setup();
+    answer('DAY', TODAY, report({ totals: totals(0, 2), unresolved: [visit('3', 'Sofía Ruiz'), visit('4', 'Ana Pérez')] }));
+    expect(root.querySelector('.pending')?.textContent).toContain('Hay 2 citas sin cerrar.');
+    expect(root.querySelector('.pending ul')).toBeNull();
+    press('Ver las citas sin cerrar');
+    expect(root.querySelectorAll('.pending li')).toHaveLength(2);
+    press('Ocultar las citas sin cerrar');
+    expect(root.querySelector('.pending ul')).toBeNull();
+  });
+
   it('goes from the year to the month and then to the day', () => {
     const { root, press, answer } = setup();
     answer('DAY', TODAY, report());

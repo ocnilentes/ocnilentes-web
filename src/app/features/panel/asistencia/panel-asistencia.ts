@@ -38,6 +38,8 @@ export class PanelAsistencia {
 
   /** El detalle se despliega; en el día la lista ya sale abierta. */
   protected readonly tableOpen = signal(true);
+  /** Con varias citas sin cerrar, la lista empieza cerrada para no ocupar la pantalla. */
+  protected readonly pendingOpen = signal(false);
 
   protected readonly heading = computed(() => periodLabel(this.periodo(), this.fecha()));
   protected readonly isCurrent = computed(
@@ -186,6 +188,7 @@ export class PanelAsistencia {
     if (periodo !== this.periodo()) {
       this.tableOpen.set(periodo === 'DIA');
     }
+    this.pendingOpen.set(false);
     this.periodo.set(periodo);
     this.fecha.set(fecha);
     this.load();
