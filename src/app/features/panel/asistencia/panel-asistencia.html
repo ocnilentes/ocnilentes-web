@@ -14,7 +14,7 @@
           @case ('ANIO') { Este año }
         }
       </button>
-      <button type="button" class="ghost week-nav" aria-label="Siguiente" [disabled]="isCurrent()" (click)="move(1)">›</button>
+      <button type="button" class="ghost week-nav" aria-label="Siguiente" [disabled]="!canMoveNext()" (click)="move(1)">›</button>
       <input type="date" aria-label="Ver el período de este día" [max]="today" [value]="fecha()" (change)="chooseDay($event)" />
     </div>
   </header>
@@ -71,10 +71,6 @@
         <dt>Asistieron como adicionales</dt>
         <dd>{{ report.totales.adicionales }}</dd>
       </div>
-      <div>
-        <dt>Asistieron y agendaron por WhatsApp</dt>
-        <dd>{{ report.totales.whatsapp }}</dd>
-      </div>
     </dl>
 
     @if (report.totales.sinCerrar > 0) {
@@ -83,8 +79,20 @@
           <strong>{{ report.totales.sinCerrar === 1 ? 'Hay 1 cita sin cerrar.' : 'Hay ' + report.totales.sinCerrar + ' citas sin cerrar.' }}</strong>
           No suman hasta marcar en Citas si el paciente asistió.
         </p>
-        @if (report.sinCerrar.length > 0) {
-          <ul>
+        @if (report.sinCerrar.length > 1) {
+          <button
+            type="button"
+            class="plain accordion pending-toggle"
+            aria-controls="citas-sin-cerrar"
+            [attr.aria-expanded]="pendingOpen()"
+            [attr.aria-label]="(pendingOpen() ? 'Ocultar' : 'Ver') + ' las citas sin cerrar'"
+            (click)="pendingOpen.set(!pendingOpen())"
+          >
+            <span class="accordion-action">{{ pendingOpen() ? 'Ocultar' : 'Ver' }}<span class="chevron"></span></span>
+          </button>
+        }
+        @if (report.sinCerrar.length === 1 || (report.sinCerrar.length > 1 && pendingOpen())) {
+          <ul id="citas-sin-cerrar">
             @for (cita of report.sinCerrar; track cita.id) {
               <li>{{ cita.hora }} · Consultorio {{ cita.consultorio }} · {{ cita.nombre }}</li>
             }
@@ -98,29 +106,6 @@
         <div class="state">
           <img src="brand/ocni-pensativo.webp" alt="" width="271" height="240" />
           <p>Ese día no hay pacientes marcados «Asistió».</p>
-        </div>
-      } @else {
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Pacientes que asistieron, desplazable">
-          <table class="data-table attendance-table">
-            <thead>
-              <tr>
-                <th scope="col">Hora</th>
-                <th scope="col">Paciente</th>
-                <th scope="col">Cédula</th>
-                <th scope="col">Consultorio</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (cita of report.pacientes; track cita.id) {
-                <tr>
-                  <td class="hora">{{ cita.hora }}</td>
-                  <td>{{ cita.nombre }} @if (cita.adicional) {<span class="extra-tag">Adicional</span>}</td>
-                  <td>{{ cita.cedula || '—' }}</td>
-                  <td>Consultorio {{ cita.consultorio }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
         </div>
       }
     } @else if (rows().length === 0) {
@@ -168,43 +153,30 @@
           </section>
         }
       </div>
+    }
 
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Asistencia del período, desplazable">
-        <table class="data-table attendance-table">
-          <thead>
-            <tr>
-              <th scope="col">{{ periodo() === 'ANIO' ? 'Mes' : 'Día' }}</th>
-              <th scope="col" class="number">Asistieron</th>
-              <th scope="col" class="number">Consultorio A</th>
-              <th scope="col" class="number">Consultorio B</th>
-              <th scope="col" class="number">Adicionales</th>
-              <th scope="col" class="number">No asistieron</th>
-              <th scope="col" class="number">Cancelaron</th>
-              <th scope="col" class="number">Sin cerrar</th>
-              <th scope="col"><span class="visually-hidden">Detalle</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of rows(); track row.desde) {
-              <tr [attr.data-row]="row.desde">
-                <td class="dia">{{ rowLabel(row.desde) }}</td>
-                <td class="number strong">{{ row.totales.asistieron }}</td>
-                <td class="number">{{ row.totales.consultorioA }}</td>
-                <td class="number">{{ row.totales.consultorioB }}</td>
-                <td class="number">{{ row.totales.adicionales }}</td>
-                <td class="number">{{ row.totales.noAsistieron }}</td>
-                <td class="number">{{ row.totales.cancelaron }}</td>
-                <td class="number">{{ row.totales.sinCerrar }}</td>
-                <td>
-                  <button type="button" class="ghost small" [attr.aria-label]="'Ver ' + rowLabel(row.desde)" (click)="openRow(row.desde)">
-                    {{ periodo() === 'ANIO' ? 'Ver mes' : 'Ver día' }}
-                  </button>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+    @if (periodo() === 'DIA' ? report.pacientes.length > 0 : rows().length > 0) {
+      <section class="accordion-card">
+        <h3 class="accordion-head">
+          <button type="button" class="plain accordion" aria-controls="tabla-asistencia" [attr.aria-expanded]="tableOpen()" (click)="tableOpen.set(!tableOpen())">
+            <span>
+              @switch (periodo()) {
+                @case ('DIA') { Lista de pacientes ({{ report.pacientes.length }}) }
+                @case ('ANIO') { Detalle por mes }
+                @default { Detalle por día }
+              }
+            </span>
+            <span class="accordion-action" aria-hidden="true">{{ tableOpen() ? 'Ocultar' : 'Ver' }}<span class="chevron"></span></span>
+          </button>
+        </h3>
+        <div id="tabla-asistencia">
+          @if (tableOpen()) {
+            <div class="table-scroll unbounded" tabindex="0" role="region" aria-label="Detalle de la asistencia, desplazable">
+              <app-attendance-detail [periodo]="periodo()" [fecha]="report.desde" [initial]="report" />
+            </div>
+          }
+        </div>
+      </section>
     }
   }
 </main>

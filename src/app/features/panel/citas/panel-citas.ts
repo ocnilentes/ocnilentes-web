@@ -418,12 +418,12 @@ export class PanelCitas {
     this.patchDraft(key, () => ({ saving: true, error: '' }));
     request.subscribe({
       next: () => {
-        this.load();
+        this.load(hora);
       },
       error: (error: unknown) => {
         if (serverUnavailable(error)) {
           this.keepLocal(fecha, hora, consultorio, plan, cita, adicional);
-          this.load();
+          this.load(hora);
           return;
         }
         this.setDraftError(key, apiErrorMessage(error, 'No pudimos guardar la fila. Inténtalo de nuevo.'));
@@ -503,6 +503,26 @@ export class PanelCitas {
     }));
   }
 
+  /** Adicionales sin guardar, con lo escrito: al guardar otra fila no se pierden. */
+  private pendingExtras(fecha: string, saved: string): Record<string, RowDraft> {
+    return Object.fromEntries(
+      this.extraHours()
+        .filter((hora) => hora !== saved)
+        .map((hora) => [hora, { ...(this.drafts()[rowKey(fecha, hora)] ?? EMPTY_DRAFT), busqueda: null }]),
+    );
+  }
+
+  private restoreExtras(fecha: string, pending: Record<string, RowDraft>): void {
+    // Si entretanto alguien ocupó esa hora, se ve su cita.
+    const taken = new Set(this.citas().map((cita) => cita.hora));
+    const kept = Object.entries(pending).filter(([hora]) => !taken.has(hora));
+    this.extraHours.set(kept.map(([hora]) => hora));
+    this.drafts.update((drafts) => ({
+      ...drafts,
+      ...Object.fromEntries(kept.map(([hora, draft]) => [rowKey(fecha, hora), draft])),
+    }));
+  }
+
   private resetDrafts(): void {
     this.cancelLookups();
     const next: Record<string, RowDraft> = {};
@@ -527,7 +547,8 @@ export class PanelCitas {
     this.drafts.set(next);
   }
 
-  private load(): void {
+  /** @param saved hora recién guardada: los demás adicionales sin guardar se conservan */
+  private load(saved?: string): void {
     this.cancelLookups();
     const usuario = this.usuario();
     const consultorio = this.activeConsultorio();
@@ -543,7 +564,8 @@ export class PanelCitas {
     this.loading.set(true);
     this.errorMessage.set('');
     this.example.set(false);
-    this.extraHours.set([]);
+    const pending = saved === undefined ? {} : this.pendingExtras(fecha, saved);
+    this.extraHours.set(Object.keys(pending));
     this.loadBlocks(fecha);
     this.loadExceptions(fecha);
     this.api.appointments({ from: fecha, to: fecha, consultorio }).subscribe({
@@ -551,6 +573,7 @@ export class PanelCitas {
         this.known.set(citas);
         this.citas.set(citas.filter((cita) => cita.consultorio === consultorio && cita.fecha === fecha));
         this.resetDrafts();
+        this.restoreExtras(fecha, pending);
         this.loading.set(false);
       },
       error: (error: unknown) => {
@@ -559,6 +582,7 @@ export class PanelCitas {
           this.known.set(source);
           this.citas.set(source.filter((cita) => cita.consultorio === consultorio && cita.fecha === fecha));
           this.resetDrafts();
+          this.restoreExtras(fecha, pending);
           this.example.set(true);
           this.errorMessage.set('');
         } else {

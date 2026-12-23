@@ -153,6 +153,32 @@ describe('PanelCitas · bloqueos de agenda', () => {
     expect(root.querySelector('.row-error')?.textContent).toContain('ya es del horario');
   });
 
+  it('keeps the other unsaved additionals after saving one', () => {
+    const root = setup([]);
+    for (const hora of ['06:00', '06:20']) {
+      button(root, '+ Adicional').click();
+      TestBed.tick();
+      const select = root.querySelector('select[name="horaAdicional"]') as HTMLSelectElement;
+      select.value = hora;
+      select.dispatchEvent(new Event('change'));
+      button(root.querySelector('[role="dialog"]')!, 'Continuar').click();
+      TestBed.tick();
+      type(root, `Nombre ${hora}`, `Paciente ${hora}`);
+      type(root, `Teléfono ${hora}`, '3001112233');
+      type(root, `Cédula ${hora}`, `10000000${hora.slice(3)}`);
+      TestBed.tick();
+    }
+    button(root.querySelector('input[aria-label="Nombre 06:00"]')!.closest('tr')!, 'Guardar').click();
+    http.expectOne((r) => r.method === 'POST').flush({ ...CITA, time: '06:00', additional: true });
+    http.match((r) => r.url !== '/api/v1/panel/appointments').forEach((r) => r.flush([]));
+    http
+      .expectOne((r) => r.url === '/api/v1/panel/appointments')
+      .flush([{ ...CITA, date: workingDay(), time: '06:00', additional: true }]);
+    TestBed.tick();
+    expect((root.querySelector('input[aria-label="Nombre 06:20"]') as HTMLInputElement).value).toBe('Paciente 06:20');
+    expect(root.querySelectorAll('.extra-tag')).toHaveLength(2);
+  });
+
   it('discards an additional that was not saved and tags the saved ones', () => {
     const root = setup([], [], [{ ...CITA, time: '18:00', additional: true }]);
     expect(root.querySelectorAll('.extra-tag')).toHaveLength(1);

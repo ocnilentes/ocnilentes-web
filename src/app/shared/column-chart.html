@@ -47,7 +47,7 @@
             <span><i class="swatch" [style.background]="serie.color"></i>{{ serie.name }}: {{ bar.values[index] }}</span>
           }
         </div>
-        <span class="label" aria-hidden="true">{{ bar.showLabel ? bar.label : '' }}</span>
+        <span class="label" aria-hidden="true" [class.wide-only]="bar.wideOnly">{{ bar.showLabel ? bar.label : '' }}</span>
       </div>
     }
   </div>

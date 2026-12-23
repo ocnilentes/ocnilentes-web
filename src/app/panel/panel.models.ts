@@ -318,14 +318,12 @@ export interface CommissionReport {
 
 export type AttendancePeriod = 'DIA' | 'SEMANA' | 'MES' | 'ANIO';
 
-/** `consultorioA`, `consultorioB`, `adicionales` y `whatsapp` son parte de `asistieron`; los demás no. */
+/** `consultorioA`, `consultorioB` y `adicionales` son parte de `asistieron`; los demás no. */
 export interface AttendanceTotals {
   asistieron: number;
   consultorioA: number;
   consultorioB: number;
   adicionales: number;
-  /** Pidieron la cita por el bot. */
-  whatsapp: number;
   noAsistieron: number;
   cancelaron: number;
   /** Ya pasó su hora y nadie marcó si el paciente asistió. */
