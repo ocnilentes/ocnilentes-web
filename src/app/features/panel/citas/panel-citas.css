@@ -207,6 +207,21 @@
   font-size: 0.88rem;
 }
 
+.stale {
+  background: #fff1cc;
+}
+
+/* La cita cambió en el servidor con la fila a medio escribir. */
+.row-conflict td {
+  padding-block: 0.6rem;
+  white-space: normal;
+  background: #fff8e5;
+}
+
+.row-conflict .row-save {
+  margin-left: 0.6rem;
+}
+
 .row-error td {
   padding-block: 0.5rem;
   color: var(--notice);

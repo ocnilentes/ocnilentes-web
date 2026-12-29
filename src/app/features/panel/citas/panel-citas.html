@@ -35,6 +35,10 @@
     <p class="note">Sin conexión se muestra la grilla de prueba. Lo que guardes queda solo en este equipo.</p>
   }
 
+  @if (stale()) {
+    <p class="note stale" role="status">No pudimos actualizar la agenda: puede haber cambios que no ves. Seguimos intentando.</p>
+  }
+
   @if (specialHours(); as special) {
     <p class="note special-hours">{{ specialHoursLabel(special) }}</p>
   }
@@ -78,7 +82,7 @@
                     <td class="hora">{{ line.hora }}@if (line.adicional) {<span class="extra-tag">Adicional</span>}</td>
                     @if (line.lunch) {
                       <td class="lunch-label" [attr.colspan]="canEdit() ? 6 : 5">Almuerzo</td>
-                    } @else if (line.bloqueo) {
+                    } @else if (line.bloqueo && !draft(day.fecha, line.hora).conflicto) {
                       <td class="blocked-label" [attr.colspan]="canEdit() ? 6 : 5">{{ blockedLabel(line.bloqueo) }}</td>
                     } @else if (canEdit()) {
                       @let aviso = notice(day.fecha, line.hora);
@@ -150,7 +154,11 @@
                         <button
                           type="button"
                           class="ghost row-save"
-                          [disabled]="!dirty(day.fecha, line.hora, line.cita) || draft(day.fecha, line.hora).saving"
+                          [disabled]="
+                            !dirty(day.fecha, line.hora, line.cita) ||
+                            draft(day.fecha, line.hora).saving ||
+                            draft(day.fecha, line.hora).conflicto
+                          "
                           (click)="save(day.fecha, line.hora, line.cita)"
                         >
                           {{ draft(day.fecha, line.hora).saving ? 'Guardando…' : 'Guardar' }}
@@ -179,6 +187,31 @@
                       </td>
                     }
                   </tr>
+                  @if (draft(day.fecha, line.hora).conflicto; as conflicto) {
+                    <tr class="row-conflict">
+                      <td colspan="7" role="alert">
+                        <span>{{ conflictText(conflicto, line.cita) }}</span>
+                        <button
+                          type="button"
+                          class="ghost row-save"
+                          [attr.aria-label]="(line.cita ? 'Ver la nueva ' : 'Descartar lo mío ') + line.hora"
+                          (click)="takeTheirs(day.fecha, line.hora, line.cita)"
+                        >
+                          {{ line.cita ? 'Ver la nueva' : 'Descartar lo mío' }}
+                        </button>
+                        @if (canKeepMine(conflicto)) {
+                          <button
+                            type="button"
+                            class="ghost row-save"
+                            [attr.aria-label]="'Conservar lo mío ' + line.hora"
+                            (click)="keepMine(day.fecha, line.hora, line.cita)"
+                          >
+                            Conservar lo mío
+                          </button>
+                        }
+                      </td>
+                    </tr>
+                  }
                   @if (!line.lunch && !line.bloqueo && draft(day.fecha, line.hora).error) {
                     <tr class="row-error">
                       <td [attr.colspan]="canEdit() ? 7 : 6" role="alert">

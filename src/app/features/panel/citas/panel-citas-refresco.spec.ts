@@ -1,0 +1,262 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { REFRESH_MS } from '../../../panel/appointment-refresh';
+import { SessionStore } from '../../../panel/session.store';
+import { PanelCitas } from './panel-citas';
+
+const APPOINTMENTS = '/api/v1/panel/appointments';
+const MARTA = {
+  id: 'c1', date: '2026-12-21', time: '08:20', office: 'A', patientName: 'Marta Ruiz',
+  documentNumber: '52000111', phone: '573205554433', notes: null as string | null, attendance: null as string | null,
+};
+const LUIS = { ...MARTA, id: 'c2', time: '09:00', patientName: 'Luis Gómez', documentNumber: '1099999999' };
+const BLOCK = { id: 'b1', date: '2026-12-21', startTime: '08:00', endTime: '08:20', office: 'A', fullDay: false, reason: 'Reunión' };
+
+describe('PanelCitas · refresco automático', () => {
+  let http: HttpTestingController;
+  let fixture: ComponentFixture<PanelCitas>;
+  let root: HTMLElement;
+  let hidden: boolean;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    // Lunes, 9:00 en Bogotá.
+    vi.setSystemTime(new Date('2026-12-21T14:00:00Z'));
+    hidden = false;
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+    TestBed.configureTestingModule({
+      imports: [PanelCitas],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(SessionStore).set({ token: 't', usuario: { id: 'r1', nombre: 'Recepción', rol: 'RECEPCION' } });
+    fixture = TestBed.createComponent(PanelCitas);
+    root = fixture.nativeElement as HTMLElement;
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    sessionStorage.clear();
+  });
+
+  function answer(citas: object[] | 'down', blocks: object[] = []): void {
+    const down = { status: 503, statusText: 'Down' };
+    const list = http.expectOne((r) => r.url === APPOINTMENTS && r.method === 'GET');
+    const block = http.expectOne((r) => r.url === '/api/v1/panel/schedule-blocks');
+    http.expectOne((r) => r.url === '/api/v1/panel/schedule-exceptions').flush([]);
+    block.flush(blocks);
+    if (citas === 'down') {
+      list.flush(null, down);
+    } else {
+      list.flush(citas);
+    }
+    fixture.detectChanges();
+  }
+
+  function tick(citas: object[] | 'down', blocks: object[] = []): void {
+    vi.advanceTimersByTime(REFRESH_MS);
+    fixture.detectChanges();
+    expect(root.textContent).not.toContain('Cargando citas');
+    answer(citas, blocks);
+  }
+
+  const field = (name: string, hora: string) =>
+    root.querySelector(`input[aria-label="${name} ${hora}"]`) as HTMLInputElement;
+
+  function type(name: string, hora: string, value: string): void {
+    const input = field(name, hora);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  function click(text: string, scope: ParentNode = root): void {
+    Array.from(scope.querySelectorAll('button')).find((item) => item.textContent?.trim() === text)!.click();
+    fixture.detectChanges();
+  }
+
+  const row = (hora: string) => field('Nombre', hora).closest('tr')!;
+  const saveButton = (hora: string) => row(hora).querySelector('.row-save') as HTMLButtonElement;
+  const conflict = () => root.querySelector('.row-conflict')?.textContent ?? null;
+
+  it('shows new, changed and cancelled appointments by itself', () => {
+    answer([MARTA]);
+    tick([{ ...MARTA, attendance: 'LLEGO' }, LUIS]);
+    expect(field('Nombre', '09:00').value).toBe('Luis Gómez');
+    expect(row('08:20').className).toContain('tone-llego');
+    tick([LUIS]);
+    expect(field('Nombre', '08:20').value).toBe('');
+    expect(conflict()).toBeNull();
+  });
+
+  it('keeps what is being written, the input and its focus', () => {
+    answer([MARTA]);
+    document.body.append(root);
+    const input = field('Observación', '08:20');
+    input.focus();
+    type('Observación', '08:20', 'Trae gafas');
+    type('Nombre', '08:00', 'Pedro');
+    tick([MARTA, LUIS]);
+    expect(field('Observación', '08:20')).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('Trae gafas');
+    expect(field('Nombre', '08:00').value).toBe('Pedro');
+    expect(field('Nombre', '09:00').value).toBe('Luis Gómez');
+    expect(conflict()).toBeNull();
+    root.remove();
+  });
+
+  it('warns when the appointment changed, and does not save until someone decides', () => {
+    answer([MARTA]);
+    type('Observación', '08:20', 'Trae gafas');
+    const changed = { ...MARTA, attendance: 'LLEGO' };
+    tick([changed]);
+    expect(conflict()).toContain('Esta cita cambió');
+    expect(field('Observación', '08:20').value).toBe('Trae gafas');
+    expect(saveButton('08:20').disabled).toBe(true);
+    tick([changed]);
+    expect(conflict()).toContain('Esta cita cambió');
+
+    click('Conservar lo mío');
+    expect(conflict()).toBeNull();
+    tick([changed]);
+    expect(conflict()).toBeNull();
+    expect(field('Observación', '08:20').value).toBe('Trae gafas');
+    expect(saveButton('08:20').disabled).toBe(false);
+  });
+
+  it('shows the new one when asked', () => {
+    answer([MARTA]);
+    type('Nombre', '08:20', 'Marta R');
+    tick([{ ...MARTA, notes: 'Control' }]);
+    click('Ver la nueva');
+    expect(field('Nombre', '08:20').value).toBe('Marta Ruiz');
+    expect(field('Observación', '08:20').value).toBe('Control');
+    expect(conflict()).toBeNull();
+  });
+
+  it('never lets a taken hour be overwritten with another patient', () => {
+    answer([]);
+    type('Nombre', '09:00', 'Pedro');
+    tick([LUIS]);
+    expect(conflict()).toContain('ya la ocupó otra cita: Luis Gómez');
+    expect(conflict()).not.toContain('Conservar lo mío');
+    expect(saveButton('09:00').disabled).toBe(true);
+  });
+
+  it('keeps the row of a cancelled additional that is being edited', () => {
+    const extra = { ...MARTA, time: '18:00', additional: true };
+    answer([extra]);
+    type('Observación', '18:00', 'Trae gafas');
+    tick([]);
+    expect(conflict()).toContain('se canceló');
+    expect(field('Observación', '18:00').value).toBe('Trae gafas');
+    click('Descartar lo mío');
+    expect(field('Observación', '18:00')).toBeNull();
+  });
+
+  it('does not hide what was written when the hour is blocked', () => {
+    answer([]);
+    type('Nombre', '08:00', 'Pedro');
+    tick([], [BLOCK]);
+    expect(conflict()).toContain('se bloqueó');
+    expect(field('Nombre', '08:00').value).toBe('Pedro');
+    click('Descartar lo mío');
+    expect(root.querySelectorAll('tr.blocked')).toHaveLength(1);
+  });
+
+  it('keeps the last data during an outage, without example data', () => {
+    answer([MARTA]);
+    tick('down');
+    expect(root.querySelector('.stale')).not.toBeNull();
+    expect(root.textContent).not.toContain('grilla de prueba');
+    expect(field('Nombre', '08:20').value).toBe('Marta Ruiz');
+    tick([MARTA]);
+    expect(root.querySelector('.stale')).toBeNull();
+  });
+
+  it('leaves the example mode when the server comes back', () => {
+    answer('down');
+    expect(root.textContent).toContain('grilla de prueba');
+    tick([MARTA]);
+    expect(root.textContent).not.toContain('grilla de prueba');
+    expect(field('Nombre', '08:20').value).toBe('Marta Ruiz');
+  });
+
+  it('keeps the other rows after saving one', () => {
+    answer([MARTA, LUIS]);
+    type('Observación', '08:20', 'Trae gafas');
+    type('Observación', '09:00', 'Control');
+    saveButton('09:00').click();
+    const saved = { ...LUIS, notes: 'Control' };
+    http.expectOne((r) => r.method === 'PATCH').flush(saved);
+    answer([MARTA, saved]);
+    expect(field('Observación', '08:20').value).toBe('Trae gafas');
+    expect(saveButton('09:00').disabled).toBe(true);
+    expect(conflict()).toBeNull();
+  });
+
+  it('does not report its own save as a conflict', () => {
+    answer([MARTA]);
+    type('Observación', '08:20', 'Control');
+    saveButton('08:20').click();
+    const request = http.expectOne((r) => r.method === 'PATCH');
+    const saved = { ...MARTA, notes: 'Control' };
+    tick([saved]);
+    expect(conflict()).toBeNull();
+    request.flush(saved);
+    answer([saved]);
+    expect(conflict()).toBeNull();
+    expect(saveButton('08:20').disabled).toBe(true);
+  });
+
+  it('keeps the row unsaved, with its text, when the connection fails while saving', () => {
+    answer([MARTA]);
+    type('Observación', '08:20', 'Control');
+    saveButton('08:20').click();
+    http.expectOne((r) => r.method === 'PATCH').error(new ProgressEvent('error'));
+    fixture.detectChanges();
+    expect(root.querySelector('.row-error')?.textContent).toContain('No hay conexión');
+    expect(field('Observación', '08:20').value).toBe('Control');
+    expect(saveButton('08:20').disabled).toBe(false);
+  });
+
+  it('refreshes at once when the server says the hour was taken', () => {
+    answer([]);
+    type('Nombre', '09:00', 'Pedro');
+    type('Teléfono', '09:00', '3001112233');
+    type('Cédula', '09:00', '1000000001');
+    saveButton('09:00').click();
+    http.expectOne((r) => r.method === 'POST').flush({ code: 'SLOT_TAKEN' }, { status: 409, statusText: 'x' });
+    answer([LUIS]);
+    expect(conflict()).toContain('Luis Gómez');
+    expect(field('Nombre', '09:00').value).toBe('Pedro');
+  });
+
+  it('rests while the tab is hidden and refreshes on return', () => {
+    answer([MARTA]);
+    hidden = true;
+    vi.advanceTimersByTime(REFRESH_MS * 3);
+    http.expectNone((r) => r.url === APPOINTMENTS);
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    answer([MARTA, LUIS]);
+    expect(field('Nombre', '09:00').value).toBe('Luis Gómez');
+  });
+
+  it('does not pile up requests on a slow connection and stops when destroyed', () => {
+    answer([MARTA]);
+    vi.advanceTimersByTime(REFRESH_MS);
+    const slow = http.expectOne((r) => r.url === APPOINTMENTS);
+    http.match(() => true);
+    vi.advanceTimersByTime(REFRESH_MS - 1);
+    http.expectNone(() => true);
+    fixture.destroy();
+    expect(slow.cancelled).toBe(true);
+    vi.advanceTimersByTime(REFRESH_MS * 2);
+    http.expectNone(() => true);
+  });
+});
