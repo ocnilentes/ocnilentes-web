@@ -517,6 +517,18 @@ describe('PanelCitas · refresco automático', () => {
       expect(scroll).not.toHaveBeenCalled();
     });
 
+    it('keeps the row under the mouse, even with the focus in another one', () => {
+      answer([MARTA]);
+      type('Observación', '08:20', 'Trae gafas');
+      field('Nombre', '08:00').focus();
+      const query = root.querySelector.bind(root);
+      vi.spyOn(root, 'querySelector').mockImplementation((selector: string) =>
+        selector.endsWith(':hover') ? row('10:00') : query(selector),
+      );
+      tick([{ ...MARTA, attendance: 'LLEGO' }]);
+      expect(table().scrollTop).toBe(55);
+    });
+
     it('keeps the row in use when the outage note comes and goes', () => {
       answer([MARTA]);
       field('Nombre', '10:00').focus();

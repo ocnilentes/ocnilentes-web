@@ -776,8 +776,15 @@ export class PanelCitas {
     }
   }
 
-  /** La fila con el foco o, si no está a la vista, la del centro de la tabla. */
+  /**
+   * La fila bajo el mouse, que es donde caería un clic; si no, la del foco y, si esa no está a la
+   * vista, la del centro de la tabla.
+   */
   private workingRow(): Element | null {
+    const hovered = this.host.querySelector('.agenda tbody tr:hover');
+    if (hovered) {
+      return hovered;
+    }
     const focused = document.activeElement?.closest('.agenda tr') ?? null;
     if (inView(focused)) {
       return focused;
