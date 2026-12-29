@@ -184,7 +184,7 @@
                     }
                   </tr>
                   @if (draft(day.fecha, line.hora).conflicto; as conflicto) {
-                    <tr class="row-conflict">
+                    <tr class="row-conflict" [attr.data-hora]="line.hora">
                       <td colspan="7">
                         <div class="conflict-message" role="alert">
                           <span>{{ conflictText(conflicto, line.cita) }}</span>
