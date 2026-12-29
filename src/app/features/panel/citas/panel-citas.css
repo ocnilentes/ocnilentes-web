@@ -73,7 +73,7 @@
 .aviso-texto {
   display: block;
   margin-top: 0.3rem;
-  font-size: 0.82rem;
+  font-size: max(0.82rem, var(--text-min));
   font-weight: 600;
   line-height: 1.3;
 }
@@ -98,7 +98,7 @@
   min-height: 2rem;
   margin-top: 0.3rem;
   padding: 0.15rem 0.8rem;
-  font-size: 0.82rem;
+  font-size: max(0.82rem, var(--text-min));
 }
 
 .autocompletado {
@@ -124,7 +124,7 @@
   width: fit-content;
   padding: 0.1rem 0.5rem;
   color: #5b2a9d;
-  font-size: 0.72rem;
+  font-size: max(0.72rem, var(--text-min));
   font-weight: 700;
   line-height: 1.4;
   background: #f0e8fd;
@@ -204,7 +204,7 @@
 .row-save {
   min-height: 2.4rem;
   padding: 0.3rem 1rem;
-  font-size: 0.88rem;
+  font-size: max(0.88rem, var(--text-min));
 }
 
 .stale {
@@ -269,7 +269,7 @@
   align-items: center;
   gap: 0.4rem;
   padding: 0.3rem 0.8rem;
-  font-size: 0.85rem;
+  font-size: max(0.85rem, var(--text-min));
   font-weight: 700;
   border-radius: var(--radius-pill);
 }
