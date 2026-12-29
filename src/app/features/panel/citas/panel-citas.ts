@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DOCUMENT, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 import {
   Observable,
@@ -68,6 +69,12 @@ const LOOKUP_DEBOUNCE_MS = 600;
  * la fila crecería y el botón se correría antes de soltar, y ese clic se perdería.
  */
 const LOOKUP_BLUR_MS = 300;
+/** Lo que Guardar espera, como máximo, una búsqueda pendiente. */
+const SAVE_WAIT_MS = 2000;
+/** Desde que aparece un conflicto, Guardar no envía: un doble clic no cuenta como «dejarlos así». */
+const CONFLICT_HOLD_MS = 800;
+const CONFLICT_MESSAGE =
+  'Los datos no coinciden con esa cédula. Usa los datos o pulsa Guardar otra vez para dejarlos así.';
 
 /** Rechazos que indican que la agenda en pantalla está atrasada. */
 const OUTDATED_CODES = new Set(['SLOT_TAKEN', 'APPOINTMENT_NOT_FOUND', 'CONFLICT']);
@@ -80,6 +87,8 @@ interface RowDraft extends PatientFields {
   saving: boolean;
   /** Búsqueda del paciente por la cédula de la fila; null si no hay aviso que mostrar. */
   busqueda: LookupState | null;
+  /** Desde cuándo se ve que lo escrito no es del paciente de esa cédula (`performance.now()`). */
+  avisoDesde: number | null;
   /** Cita que se veía al empezar a editar: con ella se sabe si cambió en el servidor. */
   base: Appointment | null;
   /** La cita o la hora cambió en el servidor con esta fila a medio escribir. */
@@ -113,6 +122,7 @@ const EMPTY_DRAFT: RowDraft = {
   saving: false,
   auto: {},
   busqueda: null,
+  avisoDesde: null,
   base: null,
   conflicto: null,
 };
@@ -128,8 +138,8 @@ export class PanelCitas {
   private readonly session = inject(SessionStore);
   private readonly formBuilder = inject(FormBuilder);
   private readonly injector = inject(Injector);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
 
   protected readonly asistenciaLabel = asistenciaLabel;
@@ -223,14 +233,20 @@ export class PanelCitas {
   /** Fila cuya cédula perdió el foco: se acorta la pausa. */
   private readonly cedulaBlur = new Subject<string>();
 
+  /** Fila que se quiere guardar: su búsqueda sale ya. */
+  private readonly saveNow = new Subject<string>();
+  /** Fila cuya búsqueda terminó, bien o mal. */
+  private readonly lookupDone = new Subject<string>();
+  /** Guardar en espera de la búsqueda, uno por fila. */
+  private readonly waits = new Map<string, Subscription>();
   /** Petición de la agenda en curso (carga o refresco): una nueva cancela la anterior. */
   private request: Subscription | null = null;
   /** Cuántas veces se cargó la agenda desde cero: cada carga descarta los borradores. */
   private loads = 0;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => {
-      this.cancelLookups();
+    this.destroyRef.onDestroy(() => {
+      this.dropDrafts();
       this.request?.unsubscribe();
     });
     const visible = () => !this.document.hidden;
@@ -290,7 +306,7 @@ export class PanelCitas {
     }
     this.extraHours.update((horas) => [...horas, hora]);
     afterNextRender(
-      () => this.host.nativeElement.querySelector<HTMLInputElement>(`input[aria-label="Cédula ${hora}"]`)?.focus(),
+      () => this.host.querySelector<HTMLInputElement>(`input[aria-label="Cédula ${hora}"]`)?.focus(),
       { injector: this.injector },
     );
   }
@@ -357,15 +373,15 @@ export class PanelCitas {
 
   protected setAsistencia(fecha: string, hora: string, value: string): void {
     const key = rowKey(fecha, hora);
-    this.drafts.update((current) => ({
-      ...current,
-      [key]: { ...(current[key] ?? EMPTY_DRAFT), asistencia: value as RowDraft['asistencia'], error: '' },
-    }));
+    this.cancelWait(key);
+    this.patchDraft(key, () => ({ asistencia: value as RowDraft['asistencia'], error: '' }));
   }
 
   protected setField(fecha: string, hora: string, field: 'nombre' | 'cedula' | 'telefono' | 'observacion' | 'asistencia', event: Event): void {
+    const key = rowKey(fecha, hora);
     const value = (event.target as HTMLInputElement).value;
-    this.patchDraft(rowKey(fecha, hora), (draft) => ({
+    this.cancelWait(key);
+    this.patchDraft(key, (draft) => ({
       [field]: value,
       error: '',
       // Lo que alguien edita deja de ser autocompletado: ya no se borra al corregir la cédula.
@@ -401,6 +417,7 @@ export class PanelCitas {
           filter((row) => row === key),
           delay(LOOKUP_BLUR_MS),
         ),
+        this.saveNow.pipe(filter((row) => row === key)),
       )
         .pipe(
           take(1),
@@ -410,14 +427,22 @@ export class PanelCitas {
           switchMap(() => this.api.lookupPatient(cedula)),
         )
         .subscribe({
-          next: (paciente) =>
+          next: (paciente) => {
             this.patchDraft(key, (draft) => ({
               ...fillPatient(draft, paciente),
               busqueda: { estado: 'listo', paciente },
               // «Escribe nombre…» ya no aplica si la búsqueda trajo los datos.
               error: paciente.encontrado ? '' : draft.error,
-            })),
-          error: () => this.patchDraft(key, () => ({ busqueda: { estado: 'error' } })),
+            }));
+            this.lookupDone.next(key);
+          },
+          error: (error: unknown) => {
+            this.patchDraft(key, () => ({ busqueda: { estado: 'error' } }));
+            if (error instanceof HttpErrorResponse && error.status === 401) {
+              this.cancelWait(key);
+            }
+            this.lookupDone.next(key);
+          },
         }),
     );
   }
@@ -437,13 +462,21 @@ export class PanelCitas {
     return patientNotice(draft.busqueda, draft);
   }
 
-  /** «Usar datos»: reemplaza lo escrito por lo registrado. */
+  /** «Usar datos»: reemplaza lo escrito por lo registrado. El botón desaparece: el foco pasa al nombre. */
   protected usePatient(fecha: string, hora: string): void {
     this.patchDraft(rowKey(fecha, hora), (draft) =>
       draft.busqueda?.estado === 'listo'
         ? { ...fillPatient(draft, draft.busqueda.paciente, true), error: '' }
         : {},
     );
+    this.host.querySelector<HTMLElement>(`[aria-label="Nombre ${hora}"]`)?.focus();
+  }
+
+  /** Enter sostenido sobre Guardar es una sola pulsación. */
+  protected ignoreRepeat(event: Event): void {
+    if ((event as KeyboardEvent).repeat) {
+      event.preventDefault();
+    }
   }
 
   /** Descarta lo escrito y muestra lo que hay en el servidor. */
@@ -456,7 +489,18 @@ export class PanelCitas {
 
   /** Sigue con lo que cambió quien edita, puesto sobre la cita actual; «Guardar» lo escribe. */
   protected keepMine(fecha: string, hora: string, cita: Appointment | null): void {
-    this.patchDraft(rowKey(fecha, hora), (draft) => ({ ...mergeMine(draft, draft.base, cita), base: cita, conflicto: null, error: '' }));
+    const key = rowKey(fecha, hora);
+    this.patchDraft(key, (draft) => ({
+      ...mergeMine(draft, draft.base, cita),
+      base: cita,
+      conflicto: null,
+      error: '',
+      avisoDesde: null,
+    }));
+    if (otherPatient(this.draft(fecha, hora))) {
+      // El aviso de que la cita cambió tapaba este otro: hay que verlo antes de guardar.
+      this.setDraftError(key, CONFLICT_MESSAGE);
+    }
   }
 
   protected save(fecha: string, hora: string, cita: Appointment | null): void {
@@ -465,6 +509,13 @@ export class PanelCitas {
     const consultorio = this.activeConsultorio();
     const adicional = cita ? !!cita.adicional : this.extraHours().includes(hora);
     const plan = planRowSave(draft, Boolean(cita));
+    if (draft.saving) {
+      return;
+    }
+    if (draft.avisoDesde !== null && performance.now() - draft.avisoDesde < CONFLICT_HOLD_MS) {
+      this.setDraftError(key, draft.error || CONFLICT_MESSAGE);
+      return;
+    }
     if (!consultorio || plan.type === 'idle' || this.checkConflict(fecha, hora)) {
       return;
     }
@@ -487,47 +538,104 @@ export class PanelCitas {
     if (!request) {
       return;
     }
-    this.cancelLookup(key);
-    this.patchDraft(key, () => ({ saving: true, error: '' }));
-    const loads = this.loads;
-    request.subscribe({
-      next: (saved) => {
-        if (this.fecha() !== fecha || this.activeConsultorio() !== consultorio) {
-          return;
-        }
-        // Si se salió y se volvió a esta agenda, la fila ya es otra: la pone al día el refresco.
-        if (loads === this.loads) {
-          this.settleRow(fecha, hora, saved ? { ...saved, fecha, hora, consultorio } : null, draft);
-        }
-        this.refresh();
-      },
-      error: (error: unknown) => {
-        // Solo en modo de ejemplo se guarda en este equipo. Con datos reales, un corte deja la fila
-        // sin guardar y con lo escrito: el refresco siguiente borraría una copia local.
-        if (serverUnavailable(error) && this.example()) {
-          this.keepLocal(fecha, hora, consultorio, plan, cita, adicional);
-          if (this.fecha() === fecha && this.activeConsultorio() === consultorio) {
-            const source = demoAppointments();
-            this.settleRow(
-              fecha,
-              hora,
-              source.find((item) => item.fecha === fecha && item.hora === hora && item.consultorio === consultorio) ?? null,
-              draft,
-            );
-            this.showAppointments(source, consultorio, fecha);
+    const send = () => {
+      const { busqueda } = this.draft(fecha, hora);
+      this.cancelLookup(key);
+      this.patchDraft(key, () => ({ saving: true, error: '' }));
+      const loads = this.loads;
+      request.subscribe({
+        next: (saved) => {
+          if (this.fecha() !== fecha || this.activeConsultorio() !== consultorio) {
+            return;
           }
-          return;
-        }
-        this.setDraftError(key, apiErrorMessage(error, 'No pudimos guardar la fila. Inténtalo de nuevo.'));
-        if (this.fecha() === fecha && this.activeConsultorio() === consultorio) {
-          // Mientras se guardaba no se avisan choques: pudo llegar uno.
-          this.checkConflict(fecha, hora);
-        }
-        if (OUTDATED_CODES.has(apiErrorCode(error) ?? '')) {
+          // Si se salió y se volvió a esta agenda, la fila ya es otra: la pone al día el refresco.
+          if (loads === this.loads) {
+            this.settleRow(fecha, hora, saved ? { ...saved, fecha, hora, consultorio } : null, draft);
+          }
           this.refresh();
-        }
-      },
-    });
+        },
+        error: (error: unknown) => {
+          // Solo en modo de ejemplo se guarda en este equipo. Con datos reales, un corte deja la fila
+          // sin guardar y con lo escrito: el refresco siguiente borraría una copia local.
+          if (serverUnavailable(error) && this.example()) {
+            this.keepLocal(fecha, hora, consultorio, plan, cita, adicional);
+            if (this.fecha() === fecha && this.activeConsultorio() === consultorio) {
+              const source = demoAppointments();
+              this.settleRow(
+                fecha,
+                hora,
+                source.find((item) => item.fecha === fecha && item.hora === hora && item.consultorio === consultorio) ?? null,
+                draft,
+              );
+              this.showAppointments(source, consultorio, fecha);
+            }
+            return;
+          }
+          this.setDraftError(key, apiErrorMessage(error, 'No pudimos guardar la fila. Inténtalo de nuevo.'));
+          // Vuelve el aviso del paciente, si la fila sigue con la cédula que se buscó.
+          this.patchDraft(key, (current) =>
+            busqueda?.estado === 'listo' &&
+            !current.busqueda &&
+            normalizeCedula(current.cedula) === normalizeCedula(draft.cedula)
+              ? { busqueda }
+              : {},
+          );
+          if (this.fecha() === fecha && this.activeConsultorio() === consultorio) {
+            // Mientras se guardaba no se avisan choques: pudo llegar uno.
+            this.checkConflict(fecha, hora);
+          }
+          if (OUTDATED_CODES.has(apiErrorCode(error) ?? '')) {
+            this.refresh();
+          }
+        },
+      });
+    };
+    const lookup = this.lookups.get(key);
+    if (plan.type === 'write' && lookup && !lookup.closed) {
+      this.sendAfterLookup(fecha, hora, send);
+      return;
+    }
+    send();
+  }
+
+  /**
+   * Guardar con la búsqueda pendiente: la lanza ya y espera su resultado, 2 s como máximo. Si lo
+   * escrito no es del paciente no envía; otro Guardar, ya sin búsqueda pendiente, sí lo hace.
+   */
+  private sendAfterLookup(fecha: string, hora: string, send: () => void): void {
+    const key = rowKey(fecha, hora);
+    // Un guardado anterior que falló pudo volver a habilitar el botón: nunca hay dos en espera.
+    this.waits.get(key)?.unsubscribe();
+    this.waits.set(
+      key,
+      merge(this.lookupDone.pipe(filter((row) => row === key)), timer(SAVE_WAIT_MS))
+        .pipe(take(1))
+        .subscribe(() => {
+          this.waits.delete(key);
+          this.patchDraft(key, () => ({ saving: false }));
+          // En la espera pudo llegar un refresco: la petición es para la cita que había al pulsar.
+          if (!this.canEdit() || this.checkConflict(fecha, hora)) {
+            return;
+          }
+          if (otherPatient(this.draft(fecha, hora))) {
+            this.setDraftError(key, CONFLICT_MESSAGE);
+            return;
+          }
+          send();
+        }),
+    );
+    this.patchDraft(key, () => ({ saving: true, error: '' }));
+    this.saveNow.next(key);
+  }
+
+  /** Suelta un Guardar en espera: la fila vuelve a ser editable y no se envía nada. */
+  private cancelWait(key: string): void {
+    const wait = this.waits.get(key);
+    if (wait) {
+      wait.unsubscribe();
+      this.waits.delete(key);
+      this.patchDraft(key, () => ({ saving: false }));
+    }
   }
 
   /** Marca la fila si la cita cambió desde que se empezó a editar: así nunca se guarda sobre otra. */
@@ -591,7 +699,9 @@ export class PanelCitas {
   private patchDraft(key: string, change: (draft: RowDraft) => Partial<RowDraft>): void {
     this.drafts.update((current) => {
       const draft = current[key] ?? EMPTY_DRAFT;
-      return { ...current, [key]: { ...draft, ...change(draft) } };
+      const next = { ...draft, ...change(draft) };
+      next.avisoDesde = otherPatient(next) ? (next.avisoDesde ?? performance.now()) : null;
+      return { ...current, [key]: next };
     });
   }
 
@@ -611,11 +721,59 @@ export class PanelCitas {
     this.lookups.clear();
   }
 
+  /** Olvida todo lo escrito, con sus búsquedas y sus Guardar en espera. */
+  private dropDrafts(): void {
+    this.waits.forEach((wait) => wait.unsubscribe());
+    this.waits.clear();
+    this.cancelLookups();
+    this.drafts.set({});
+  }
+
   private setDraftError(key: string, message: string): void {
-    this.drafts.update((current) => ({
-      ...current,
-      [key]: { ...(current[key] ?? EMPTY_DRAFT), saving: false, error: message },
-    }));
+    this.patchDraft(key, () => ({ saving: false, error: message }));
+    // El servidor puede rechazar un guardado cuando ya se salió de la vista.
+    if (message && !this.destroyRef.destroyed) {
+      const working = this.workingRow();
+      const top = working?.getBoundingClientRect().top ?? 0;
+      afterNextRender(() => this.revealMessage(key.split('|')[1], working, top), { injector: this.injector });
+    }
+  }
+
+  /**
+   * El mensaje sale debajo de la fila: en la última visible quedaría tapado. Se desplaza lo justo, y
+   * solo si la persona sigue en esa fila. Si no, la fila en la que trabaja se queda donde estaba
+   * (`top`), aunque el mensaje haya crecido más arriba: así no se mueve bajo un clic en curso.
+   */
+  private revealMessage(hora: string, working: Element | null, top: number): void {
+    const message = this.host.querySelector(`.row-error[data-hora="${hora}"]`);
+    if (!message) {
+      return;
+    }
+    const previous = message.previousElementSibling;
+    const line = previous?.matches('.row-conflict') ? previous.previousElementSibling : previous;
+    const focused = document.activeElement;
+    if ((line?.contains(focused) || message.contains(focused)) && inView(line?.querySelector('.row-save'))) {
+      message.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
+    const table = message.closest('.table-scroll');
+    if (table && working?.isConnected) {
+      table.scrollTop += working.getBoundingClientRect().top - top;
+    }
+  }
+
+  /** La fila con el foco o, si no está a la vista, la del centro de la tabla. */
+  private workingRow(): Element | null {
+    const focused = document.activeElement?.closest('.agenda tr') ?? null;
+    if (inView(focused)) {
+      return focused;
+    }
+    const table = this.host.querySelector('.table-scroll')?.getBoundingClientRect();
+    return table
+      ? (document
+          .elementFromPoint?.((table.left + table.right) / 2, (table.top + table.bottom) / 2)
+          ?.closest('.agenda tr') ?? null)
+      : null;
   }
 
   /**
@@ -631,7 +789,14 @@ export class PanelCitas {
     this.citas.update(settle);
     this.known.update(settle);
     this.extraHours.update((horas) => horas.filter((item) => item !== hora));
-    this.patchDraft(rowKey(fecha, hora), (draft) => ({ ...draftOf(cita), ...changedFields(sent, draft) }));
+    this.patchDraft(rowKey(fecha, hora), (draft) => ({
+      ...draftOf(cita),
+      ...changedFields(sent, draft),
+      // Con otra cédula, la búsqueda ya es del paciente nuevo: su aviso sigue valiendo.
+      ...(sent.cedula === draft.cedula
+        ? {}
+        : { busqueda: draft.busqueda, auto: draft.auto, telefonoPorConfirmar: draft.telefonoPorConfirmar }),
+    }));
   }
 
   private showAppointments(source: Appointment[], consultorio: Consultorio, fecha: string): void {
@@ -687,7 +852,7 @@ export class PanelCitas {
   /** Carga visible, al abrir o al cambiar de fecha o consultorio: empieza sin borradores. */
   private load(): void {
     this.loads++;
-    this.cancelLookups();
+    this.dropDrafts();
     this.request?.unsubscribe();
     const usuario = this.usuario();
     const consultorio = this.activeConsultorio();
@@ -705,7 +870,6 @@ export class PanelCitas {
     this.example.set(false);
     this.stale.set(false);
     this.extraHours.set([]);
-    this.drafts.set({});
     this.loadBlocks(fecha);
     this.loadExceptions(fecha);
     this.request = this.api.appointments({ from: fecha, to: fecha, consultorio }).subscribe({
@@ -795,6 +959,27 @@ function rowKey(fecha: string, hora: string): string {
 function changedFields(before: RowDraft, after: RowDraft): Partial<RowDraft> {
   const fields = ['nombre', 'cedula', 'telefono', 'observacion', 'asistencia'] as const;
   return Object.fromEntries(fields.filter((field) => before[field] !== after[field]).map((field) => [field, after[field]]));
+}
+
+/** Se ve, al menos en parte, dentro de la zona de la tabla que no tapa el encabezado fijo. */
+function inView(element: Element | null | undefined): boolean {
+  const table = element?.closest('.table-scroll')?.getBoundingClientRect();
+  const head = element?.closest('table')?.querySelector('th')?.getBoundingClientRect();
+  if (!element || !table || !head) {
+    return false;
+  }
+  const box = element.getBoundingClientRect();
+  return (
+    box.bottom > Math.max(table.top, head.bottom, 0) &&
+    box.top < Math.min(table.bottom, window.innerHeight) &&
+    box.right > Math.max(table.left, 0) &&
+    box.left < Math.min(table.right, window.innerWidth)
+  );
+}
+
+/** Lo escrito no es del paciente encontrado: el aviso ofrece «Usar datos». */
+function otherPatient(draft: RowDraft): boolean {
+  return !!patientNotice(draft.busqueda, draft)?.reemplazable;
 }
 
 /** Fila sin cambios, con los datos de la cita (o vacía). */

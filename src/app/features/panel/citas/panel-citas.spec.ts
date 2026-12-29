@@ -146,6 +146,7 @@ describe('PanelCitas · bloqueos de agenda', () => {
     type(root, 'Cédula 12:20', '1000000001');
     TestBed.tick();
     button(row, 'Guardar').click();
+    http.expectOne('/api/v1/panel/patients/lookup').flush({ found: false, patientName: null, phone: null });
     const request = http.expectOne((r) => r.url === '/api/v1/panel/appointments' && r.method === 'POST');
     expect(request.request.body).toMatchObject({ time: '12:20', office: 'A', additional: true });
     request.flush({ code: 'NOT_ADDITIONAL' }, { status: 422, statusText: 'x' });
@@ -169,6 +170,7 @@ describe('PanelCitas · bloqueos de agenda', () => {
       TestBed.tick();
     }
     button(root.querySelector('input[aria-label="Nombre 06:00"]')!.closest('tr')!, 'Guardar').click();
+    http.expectOne('/api/v1/panel/patients/lookup').flush({ found: false, patientName: null, phone: null });
     http.expectOne((r) => r.method === 'POST').flush({ ...CITA, time: '06:00', additional: true });
     http.match((r) => r.url !== '/api/v1/panel/appointments').forEach((r) => r.flush([]));
     http

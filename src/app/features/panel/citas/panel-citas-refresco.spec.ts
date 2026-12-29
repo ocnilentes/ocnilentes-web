@@ -6,6 +6,8 @@ import { SessionStore } from '../../../panel/session.store';
 import { PanelCitas } from './panel-citas';
 
 const APPOINTMENTS = '/api/v1/panel/appointments';
+const LOOKUP = '/api/v1/panel/patients/lookup';
+const NOBODY = { found: false, patientName: null, phone: null };
 const MARTA = {
   id: 'c1', date: '2026-12-21', time: '08:20', office: 'A', patientName: 'Marta Ruiz',
   documentNumber: '52000111', phone: '573205554433', notes: null as string | null, attendance: null as string | null,
@@ -80,6 +82,16 @@ describe('PanelCitas · refresco automático', () => {
 
   const row = (hora: string) => field('Nombre', hora).closest('tr')!;
   const saveButton = (hora: string) => row(hora).querySelector('.row-save') as HTMLButtonElement;
+  /** Pulsa Guardar; si la fila esperaba la búsqueda de la cédula, responde que el paciente es nuevo. */
+  function save(hora: string): void {
+    saveButton(hora).click();
+    http
+      .match((r) => r.url === LOOKUP)
+      .filter((request) => !request.cancelled)
+      .forEach((request) => request.flush(NOBODY));
+    fixture.detectChanges();
+  }
+
   const conflict = () => root.querySelector('.row-conflict')?.textContent ?? null;
 
   it('shows new, changed and cancelled appointments by itself', () => {
@@ -190,7 +202,7 @@ describe('PanelCitas · refresco automático', () => {
     answer([MARTA, LUIS]);
     type('Observación', '08:20', 'Trae gafas');
     type('Observación', '09:00', 'Control');
-    saveButton('09:00').click();
+    save('09:00');
     const saved = { ...LUIS, notes: 'Control' };
     http.expectOne((r) => r.method === 'PATCH').flush(saved);
     answer([MARTA, saved]);
@@ -202,7 +214,7 @@ describe('PanelCitas · refresco automático', () => {
   it('does not report its own save as a conflict', () => {
     answer([MARTA]);
     type('Observación', '08:20', 'Control');
-    saveButton('08:20').click();
+    save('08:20');
     const request = http.expectOne((r) => r.method === 'PATCH');
     const saved = { ...MARTA, notes: 'Control' };
     tick([saved]);
@@ -216,7 +228,7 @@ describe('PanelCitas · refresco automático', () => {
   it('keeps the row unsaved, with its text, when the connection fails while saving', () => {
     answer([MARTA]);
     type('Observación', '08:20', 'Control');
-    saveButton('08:20').click();
+    save('08:20');
     http.expectOne((r) => r.method === 'PATCH').error(new ProgressEvent('error'));
     fixture.detectChanges();
     expect(root.querySelector('.row-error')?.textContent).toContain('No hay conexión');
@@ -229,7 +241,7 @@ describe('PanelCitas · refresco automático', () => {
     type('Nombre', '09:00', 'Pedro');
     type('Teléfono', '09:00', '3001112233');
     type('Cédula', '09:00', '1000000001');
-    saveButton('09:00').click();
+    save('09:00');
     http.expectOne((r) => r.method === 'POST').flush({ code: 'SLOT_TAKEN' }, { status: 409, statusText: 'x' });
     answer([LUIS]);
     expect(conflict()).toContain('Luis Gómez');
@@ -245,14 +257,14 @@ describe('PanelCitas · refresco automático', () => {
   it('never retries a failed save over the patient who took the hour meanwhile', () => {
     answer([]);
     fillPedro('09:00');
-    saveButton('09:00').click();
+    save('09:00');
     const request = http.expectOne((r) => r.method === 'POST');
     tick([LUIS]);
     request.error(new ProgressEvent('error'));
     fixture.detectChanges();
     expect(conflict()).toContain('Luis Gómez');
     expect(saveButton('09:00').disabled).toBe(true);
-    saveButton('09:00').click();
+    save('09:00');
     http.expectNone((r) => r.method === 'PATCH');
     expect(field('Nombre', '09:00').value).toBe('Pedro Paz');
   });
@@ -261,9 +273,9 @@ describe('PanelCitas · refresco automático', () => {
     answer([]);
     fillPedro('09:00');
     tick([LUIS]);
-    http.expectOne('/api/v1/panel/patients/lookup').flush({ found: false, patientName: null, phone: null });
+    http.expectOne(LOOKUP).flush(NOBODY);
     fillPedro('09:20');
-    saveButton('09:20').click();
+    save('09:20');
     http.expectOne((r) => r.url === APPOINTMENTS && r.method === 'POST').flush({}, { status: 500, statusText: 'x' });
   });
 
@@ -272,7 +284,7 @@ describe('PanelCitas · refresco automático', () => {
     type('Observación', '08:20', 'Trae gafas');
     tick([{ ...MARTA, attendance: 'CONFIRMO' }]);
     click('Conservar lo mío');
-    saveButton('08:20').click();
+    save('08:20');
     const request = http.expectOne((r) => r.method === 'PATCH');
     expect(request.request.body).toMatchObject({ notes: 'Trae gafas', attendance: 'CONFIRMO' });
     request.flush({}, { status: 500, statusText: 'x' });
@@ -294,20 +306,20 @@ describe('PanelCitas · refresco automático', () => {
     for (const name of ['Nombre', 'Teléfono']) {
       type(name, '08:20', '');
     }
-    saveButton('08:20').click();
+    save('08:20');
     http.expectOne((r) => r.method === 'DELETE').flush(null);
     answer('down');
     type('Nombre', '09:00', 'Marta Ruiz');
     type('Teléfono', '09:00', '3205554433');
     type('Cédula', '09:00', '52000111');
-    saveButton('09:00').click();
+    save('09:00');
     http.expectOne((r) => r.method === 'POST').flush({}, { status: 500, statusText: 'x' });
   });
 
   it('keeps what is typed in a row while it is being saved', () => {
     answer([MARTA]);
     type('Observación', '08:20', 'Control');
-    saveButton('08:20').click();
+    save('08:20');
     type('Nombre', '08:20', 'Marta Ruiz Paz');
     const saved = { ...MARTA, notes: 'Control' };
     http.expectOne((r) => r.method === 'PATCH').flush(saved);
@@ -320,7 +332,7 @@ describe('PanelCitas · refresco automático', () => {
   it('shows the saved appointment after leaving the date and coming back during the save', () => {
     answer([]);
     fillPedro('09:00');
-    saveButton('09:00').click();
+    save('09:00');
     const request = http.expectOne((r) => r.method === 'POST');
     const date = root.querySelector('input[type="date"]') as HTMLInputElement;
     for (const day of ['2026-12-22', '2026-12-21']) {
@@ -343,9 +355,9 @@ describe('PanelCitas · refresco automático', () => {
     answer([MARTA]);
     fillPedro('08:20');
     tick([{ ...MARTA, attendance: 'CONFIRMO', notes: 'Control' }]);
-    http.expectOne('/api/v1/panel/patients/lookup').flush({ found: false, patientName: null, phone: null });
+    http.expectOne(LOOKUP).flush(NOBODY);
     click('Conservar lo mío');
-    saveButton('08:20').click();
+    save('08:20');
     const request = http.expectOne((r) => r.method === 'PATCH');
     expect(request.request.body).toMatchObject({ patientName: 'Pedro Paz', documentNumber: '1000000001', attendance: null });
     expect(request.request.body.notes ?? '').toBe('');
@@ -355,11 +367,115 @@ describe('PanelCitas · refresco automático', () => {
   it('clears the error when the unanswered save did reach the server', () => {
     answer([MARTA]);
     type('Observación', '08:20', 'Control');
-    saveButton('08:20').click();
+    save('08:20');
     http.expectOne((r) => r.method === 'PATCH').error(new ProgressEvent('error'));
     tick([{ ...MARTA, notes: 'Control' }]);
     expect(root.querySelector('.row-error')).toBeNull();
     expect(conflict()).toBeNull();
+  });
+
+  describe('la cita cambia mientras Guardar espera la búsqueda', () => {
+    it.each([
+      ['otra cita ocupa la hora', '09:00', [LUIS], 'Luis Gómez'],
+      ['el bot confirma la cita', '08:20', [{ ...MARTA, attendance: 'CONFIRMO' }], 'Esta cita cambió'],
+      ['el bot cancela la cita', '08:20', [], 'se canceló'],
+    ])('sends nothing and warns: %s', (_, hora, after, text) => {
+      answer(hora === '08:20' ? [MARTA] : []);
+      vi.advanceTimersByTime(REFRESH_MS - 500);
+      fillPedro(hora);
+      saveButton(hora).click();
+      const lookup = http.expectOne(LOOKUP);
+      vi.advanceTimersByTime(500);
+      answer(after);
+      lookup.flush(NOBODY);
+      fixture.detectChanges();
+      http.expectNone((r) => r.url.startsWith(APPOINTMENTS));
+      expect(conflict()).toContain(text);
+      expect(field('Nombre', hora).value).toBe('Pedro Paz');
+      expect(saveButton(hora).disabled).toBe(true);
+      expect(root.querySelector('.row-error')).toBeNull();
+    });
+  });
+
+  describe('nunca mezcla dos pacientes sin avisar', () => {
+    const ANA = { found: true, patientName: 'Ana Pérez', phone: '573001234567' };
+    const MISMATCH = 'Los datos no coinciden con esa cédula';
+    const error = () => root.querySelector('.row-error')?.textContent ?? '';
+    const isWrite = (r: { url: string; method: string }) => r.url.startsWith(APPOINTMENTS) && r.method !== 'GET';
+
+    it('shows the mismatch that the change of the appointment was hiding', () => {
+      answer([MARTA]);
+      vi.advanceTimersByTime(REFRESH_MS - 500);
+      type('Cédula', '08:20', '1012345678');
+      saveButton('08:20').click();
+      const lookup = http.expectOne(LOOKUP);
+      vi.advanceTimersByTime(500);
+      answer([{ ...MARTA, attendance: 'CONFIRMO' }]);
+      lookup.flush(ANA);
+      fixture.detectChanges();
+      vi.advanceTimersByTime(5000);
+      click('Conservar lo mío');
+      expect(error()).toContain(MISMATCH);
+      saveButton('08:20').click();
+      http.expectNone(isWrite);
+    });
+
+    it('keeps the mismatch found while the previous save was finishing', () => {
+      answer([]);
+      fillPedro('09:00');
+      save('09:00');
+      const write = http.expectOne(isWrite);
+      type('Cédula', '09:00', '1012345678');
+      vi.advanceTimersByTime(600);
+      http.expectOne(LOOKUP).flush(ANA);
+      const pedro = { ...LUIS, id: 'c3', patientName: 'Pedro Paz', documentNumber: '1000000001', phone: '573001112233' };
+      write.flush(pedro);
+      answer([pedro]);
+      expect(field('Cédula', '09:00').value).toBe('1012345678');
+      expect(row('09:00').textContent).toContain('Registrado como Ana Pérez');
+      saveButton('09:00').click();
+      fixture.detectChanges();
+      http.expectNone(isWrite);
+      expect(error()).toContain(MISMATCH);
+    });
+  });
+
+  it('still asks to confirm the phone when the save of the previous patient ends', () => {
+    answer([]);
+    fillPedro('09:00');
+    save('09:00');
+    const write = http.expectOne((r) => r.method === 'POST' && r.url === APPOINTMENTS);
+    type('Cédula', '09:00', '1012345678');
+    vi.advanceTimersByTime(600);
+    http.expectOne(LOOKUP).flush({ found: true, patientName: 'Ana Pérez', phone: null });
+    fixture.detectChanges();
+    click('Usar datos', row('09:00'));
+    expect(row('09:00').textContent).toContain('falta confirmar el celular');
+    const pedro = { ...LUIS, id: 'c3', patientName: 'Pedro Paz', documentNumber: '1000000001', phone: '573001112233' };
+    write.flush(pedro);
+    answer([pedro]);
+    expect(row('09:00').textContent).toContain('falta confirmar el celular');
+  });
+
+  it('sends once when an old failed save enables the button of a waiting row', () => {
+    answer([]);
+    fillPedro('09:00');
+    save('09:00');
+    const old = http.expectOne((r) => r.method === 'POST' && r.url === APPOINTMENTS);
+    const date = root.querySelector('input[type="date"]') as HTMLInputElement;
+    for (const day of ['2026-12-22', '2026-12-21']) {
+      date.value = day;
+      date.dispatchEvent(new Event('change'));
+      answer([]);
+    }
+    fillPedro('09:00');
+    saveButton('09:00').click();
+    old.flush({}, { status: 500, statusText: 'x' });
+    fixture.detectChanges();
+    saveButton('09:00').click();
+    http.expectOne(LOOKUP).flush(NOBODY);
+    fixture.detectChanges();
+    http.expectOne((r) => r.method === 'POST' && r.url === APPOINTMENTS).flush({}, { status: 500, statusText: 'x' });
   });
 
   it('rests while the tab is hidden and refreshes on return', () => {
