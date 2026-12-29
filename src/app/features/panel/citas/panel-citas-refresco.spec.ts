@@ -397,6 +397,70 @@ describe('PanelCitas · refresco automático', () => {
     });
   });
 
+  describe('nunca mezcla dos pacientes sin avisar', () => {
+    const ANA = { found: true, patientName: 'Ana Pérez', phone: '573001234567' };
+    const MISMATCH = 'Los datos no coinciden con esa cédula';
+    const error = () => root.querySelector('.row-error')?.textContent ?? '';
+    const isWrite = (r: { url: string; method: string }) => r.url.startsWith(APPOINTMENTS) && r.method !== 'GET';
+
+    it('shows the mismatch that the change of the appointment was hiding', () => {
+      answer([MARTA]);
+      vi.advanceTimersByTime(REFRESH_MS - 500);
+      type('Cédula', '08:20', '1012345678');
+      saveButton('08:20').click();
+      const lookup = http.expectOne(LOOKUP);
+      vi.advanceTimersByTime(500);
+      answer([{ ...MARTA, attendance: 'CONFIRMO' }]);
+      lookup.flush(ANA);
+      fixture.detectChanges();
+      vi.advanceTimersByTime(5000);
+      click('Conservar lo mío');
+      expect(error()).toContain(MISMATCH);
+      saveButton('08:20').click();
+      http.expectNone(isWrite);
+    });
+
+    it('keeps the mismatch found while the previous save was finishing', () => {
+      answer([]);
+      fillPedro('09:00');
+      save('09:00');
+      const write = http.expectOne(isWrite);
+      type('Cédula', '09:00', '1012345678');
+      vi.advanceTimersByTime(600);
+      http.expectOne(LOOKUP).flush(ANA);
+      const pedro = { ...LUIS, id: 'c3', patientName: 'Pedro Paz', documentNumber: '1000000001', phone: '573001112233' };
+      write.flush(pedro);
+      answer([pedro]);
+      expect(field('Cédula', '09:00').value).toBe('1012345678');
+      expect(row('09:00').textContent).toContain('Registrado como Ana Pérez');
+      saveButton('09:00').click();
+      fixture.detectChanges();
+      http.expectNone(isWrite);
+      expect(error()).toContain(MISMATCH);
+    });
+  });
+
+  it('sends once when an old failed save enables the button of a waiting row', () => {
+    answer([]);
+    fillPedro('09:00');
+    save('09:00');
+    const old = http.expectOne((r) => r.method === 'POST' && r.url === APPOINTMENTS);
+    const date = root.querySelector('input[type="date"]') as HTMLInputElement;
+    for (const day of ['2026-12-22', '2026-12-21']) {
+      date.value = day;
+      date.dispatchEvent(new Event('change'));
+      answer([]);
+    }
+    fillPedro('09:00');
+    saveButton('09:00').click();
+    old.flush({}, { status: 500, statusText: 'x' });
+    fixture.detectChanges();
+    saveButton('09:00').click();
+    http.expectOne(LOOKUP).flush(NOBODY);
+    fixture.detectChanges();
+    http.expectOne((r) => r.method === 'POST' && r.url === APPOINTMENTS).flush({}, { status: 500, statusText: 'x' });
+  });
+
   it('rests while the tab is hidden and refreshes on return', () => {
     answer([MARTA]);
     hidden = true;

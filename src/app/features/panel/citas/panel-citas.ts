@@ -489,7 +489,18 @@ export class PanelCitas {
 
   /** Sigue con lo que cambió quien edita, puesto sobre la cita actual; «Guardar» lo escribe. */
   protected keepMine(fecha: string, hora: string, cita: Appointment | null): void {
-    this.patchDraft(rowKey(fecha, hora), (draft) => ({ ...mergeMine(draft, draft.base, cita), base: cita, conflicto: null, error: '' }));
+    const key = rowKey(fecha, hora);
+    this.patchDraft(key, (draft) => ({
+      ...mergeMine(draft, draft.base, cita),
+      base: cita,
+      conflicto: null,
+      error: '',
+      avisoDesde: null,
+    }));
+    if (otherPatient(this.draft(fecha, hora))) {
+      // El aviso de que la cita cambió tapaba este otro: hay que verlo antes de guardar.
+      this.setDraftError(key, CONFLICT_MESSAGE);
+    }
   }
 
   protected save(fecha: string, hora: string, cita: Appointment | null): void {
@@ -593,6 +604,8 @@ export class PanelCitas {
    */
   private sendAfterLookup(fecha: string, hora: string, send: () => void): void {
     const key = rowKey(fecha, hora);
+    // Un guardado anterior que falló pudo volver a habilitar el botón: nunca hay dos en espera.
+    this.waits.get(key)?.unsubscribe();
     this.waits.set(
       key,
       merge(this.lookupDone.pipe(filter((row) => row === key)), timer(SAVE_WAIT_MS))
@@ -687,7 +700,7 @@ export class PanelCitas {
     this.drafts.update((current) => {
       const draft = current[key] ?? EMPTY_DRAFT;
       const next = { ...draft, ...change(draft) };
-      next.avisoDesde = otherPatient(next) ? (draft.avisoDesde ?? performance.now()) : null;
+      next.avisoDesde = otherPatient(next) ? (next.avisoDesde ?? performance.now()) : null;
       return { ...current, [key]: next };
     });
   }
@@ -776,7 +789,12 @@ export class PanelCitas {
     this.citas.update(settle);
     this.known.update(settle);
     this.extraHours.update((horas) => horas.filter((item) => item !== hora));
-    this.patchDraft(rowKey(fecha, hora), (draft) => ({ ...draftOf(cita), ...changedFields(sent, draft) }));
+    this.patchDraft(rowKey(fecha, hora), (draft) => ({
+      ...draftOf(cita),
+      ...changedFields(sent, draft),
+      // Con otra cédula, la búsqueda ya es del paciente nuevo: su aviso sigue valiendo.
+      ...(sent.cedula === draft.cedula ? {} : { busqueda: draft.busqueda, auto: draft.auto }),
+    }));
   }
 
   private showAppointments(source: Appointment[], consultorio: Consultorio, fecha: string): void {
