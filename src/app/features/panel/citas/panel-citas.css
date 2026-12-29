@@ -218,8 +218,20 @@
   background: #fff8e5;
 }
 
-.row-conflict .row-save {
-  margin-left: 0.6rem;
+/* En pantallas angostas la tabla se desplaza: el aviso y sus botones quedan siempre a la vista. */
+.table-scroll {
+  container-type: inline-size;
+}
+
+.conflict-message {
+  position: sticky;
+  left: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  width: fit-content;
+  max-width: calc(100cqi - 1.5rem);
 }
 
 .row-error td {

@@ -189,26 +189,28 @@
                   </tr>
                   @if (draft(day.fecha, line.hora).conflicto; as conflicto) {
                     <tr class="row-conflict">
-                      <td colspan="7" role="alert">
-                        <span>{{ conflictText(conflicto, line.cita) }}</span>
-                        <button
-                          type="button"
-                          class="ghost row-save"
-                          [attr.aria-label]="(line.cita ? 'Ver la nueva ' : 'Descartar lo mío ') + line.hora"
-                          (click)="takeTheirs(day.fecha, line.hora, line.cita)"
-                        >
-                          {{ line.cita ? 'Ver la nueva' : 'Descartar lo mío' }}
-                        </button>
-                        @if (canKeepMine(conflicto)) {
+                      <td colspan="7">
+                        <div class="conflict-message" role="alert">
+                          <span>{{ conflictText(conflicto, line.cita) }}</span>
                           <button
                             type="button"
                             class="ghost row-save"
-                            [attr.aria-label]="'Conservar lo mío ' + line.hora"
-                            (click)="keepMine(day.fecha, line.hora, line.cita)"
+                            [attr.aria-label]="(line.cita ? 'Ver la nueva ' : 'Descartar lo mío ') + line.hora"
+                            (click)="takeTheirs(day.fecha, line.hora, line.cita)"
                           >
-                            Conservar lo mío
+                            {{ line.cita ? 'Ver la nueva' : 'Descartar lo mío' }}
                           </button>
-                        }
+                          @if (canKeepMine(conflicto)) {
+                            <button
+                              type="button"
+                              class="ghost row-save"
+                              [attr.aria-label]="'Conservar lo mío ' + line.hora"
+                              (click)="keepMine(day.fecha, line.hora, line.cita)"
+                            >
+                              Conservar lo mío
+                            </button>
+                          }
+                        </div>
                       </td>
                     </tr>
                   }

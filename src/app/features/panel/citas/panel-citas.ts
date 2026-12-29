@@ -26,6 +26,7 @@ import {
   RowConflict,
   canKeepMine,
   conflictText,
+  mergeMine,
   rowConflict,
   sameFields,
 } from '../../../panel/appointment-refresh';
@@ -451,9 +452,9 @@ export class PanelCitas {
     this.patchDraft(key, () => draftOf(cita));
   }
 
-  /** Sigue con lo escrito, ya sabiendo qué cambió: «Guardar» lo escribe sobre la cita actual. */
+  /** Sigue con lo que cambió quien edita, puesto sobre la cita actual; «Guardar» lo escribe. */
   protected keepMine(fecha: string, hora: string, cita: Appointment | null): void {
-    this.patchDraft(rowKey(fecha, hora), () => ({ base: cita, conflicto: null }));
+    this.patchDraft(rowKey(fecha, hora), (draft) => ({ ...mergeMine(draft, draft.base, cita), base: cita, conflicto: null, error: '' }));
   }
 
   protected save(fecha: string, hora: string, cita: Appointment | null): void {
@@ -462,7 +463,7 @@ export class PanelCitas {
     const consultorio = this.activeConsultorio();
     const adicional = cita ? !!cita.adicional : this.extraHours().includes(hora);
     const plan = planRowSave(draft, Boolean(cita));
-    if (!consultorio || plan.type === 'idle' || draft.conflicto) {
+    if (!consultorio || plan.type === 'idle' || this.checkConflict(fecha, hora)) {
       return;
     }
     if (plan.type === 'invalid') {
@@ -491,7 +492,7 @@ export class PanelCitas {
         if (this.fecha() !== fecha || this.activeConsultorio() !== consultorio) {
           return;
         }
-        this.settleRow(fecha, hora, saved ? { ...saved, fecha, hora, consultorio } : null);
+        this.settleRow(fecha, hora, saved ? { ...saved, fecha, hora, consultorio } : null, draft);
         this.refresh();
       },
       error: (error: unknown) => {
@@ -505,17 +506,33 @@ export class PanelCitas {
               fecha,
               hora,
               source.find((item) => item.fecha === fecha && item.hora === hora && item.consultorio === consultorio) ?? null,
+              draft,
             );
             this.showAppointments(source, consultorio, fecha);
           }
           return;
         }
         this.setDraftError(key, apiErrorMessage(error, 'No pudimos guardar la fila. Inténtalo de nuevo.'));
+        if (this.fecha() === fecha && this.activeConsultorio() === consultorio) {
+          // Mientras se guardaba no se avisan choques: pudo llegar uno.
+          this.checkConflict(fecha, hora);
+        }
         if (OUTDATED_CODES.has(apiErrorCode(error) ?? '')) {
           this.refresh();
         }
       },
     });
+  }
+
+  /** Marca la fila si la cita cambió desde que se empezó a editar: así nunca se guarda sobre otra. */
+  private checkConflict(fecha: string, hora: string): boolean {
+    const line = this.days()
+      .flatMap((day) => day.lines)
+      .find((item) => item.hora === hora);
+    const draft = this.draft(fecha, hora);
+    const conflicto = rowConflict(draft, draft.base, line?.cita ?? null, !!line?.bloqueo);
+    this.patchDraft(rowKey(fecha, hora), () => ({ conflicto }));
+    return conflicto !== null;
   }
 
   private keepLocal(
@@ -556,7 +573,8 @@ export class PanelCitas {
   private cedulaTaken(fecha: string, cedula: string, exceptId: string | null, exceptKey: string): boolean {
     const saved = this.known().some((cita) => cita.fecha === fecha && cita.cedula === cedula && cita.id !== exceptId);
     const pending = Object.entries(this.drafts()).some(([key, draft]) => {
-      if (key === exceptKey || !key.startsWith(`${fecha}|`)) {
+      // Una fila en conflicto no se puede guardar así: no aparta al paciente.
+      if (key === exceptKey || !key.startsWith(`${fecha}|`) || draft.conflicto) {
         return false;
       }
       return normalizeCedula(draft.cedula) === cedula && draft.nombre.trim().length > 0;
@@ -594,11 +612,20 @@ export class PanelCitas {
     }));
   }
 
-  /** La fila recién guardada deja de estar en edición; las demás no se tocan. */
-  private settleRow(fecha: string, hora: string, cita: Appointment | null): void {
-    this.citas.update((citas) => [...citas.filter((item) => item.hora !== hora), ...(cita ? [cita] : [])]);
+  /**
+   * La fila recién guardada deja de estar en edición, salvo lo que se escribió después de enviarla
+   * (`sent`); las demás no se tocan.
+   */
+  private settleRow(fecha: string, hora: string, cita: Appointment | null, sent: RowDraft): void {
+    const replaced = this.citas().find((item) => item.hora === hora);
+    const settle = (citas: Appointment[]) => [
+      ...citas.filter((item) => item.id !== replaced?.id && item.id !== cita?.id),
+      ...(cita ? [cita] : []),
+    ];
+    this.citas.update(settle);
+    this.known.update(settle);
     this.extraHours.update((horas) => horas.filter((item) => item !== hora));
-    this.patchDraft(rowKey(fecha, hora), () => draftOf(cita));
+    this.patchDraft(rowKey(fecha, hora), (draft) => ({ ...draftOf(cita), ...changedFields(sent, draft) }));
   }
 
   private showAppointments(source: Appointment[], consultorio: Consultorio, fecha: string): void {
@@ -637,11 +664,12 @@ export class PanelCitas {
       const draft = drafts[key];
       if (draft?.saving) {
         next[key] = draft;
-      } else if (draft && editing(line.hora)) {
+      } else if (draft && editing(line.hora) && !sameFields(draft, line.cita)) {
         const conflicto = rowConflict(draft, draft.base, line.cita, !!line.bloqueo);
         next[key] = { ...draft, conflicto, base: conflicto ? draft.base : line.cita };
       } else if (draft && sameFields(draft, line.cita)) {
-        next[key] = { ...draft, base: line.cita, conflicto: null };
+        // Si estaba en edición, el servidor ya tiene lo mismo: el error de un guardado sin respuesta sobra.
+        next[key] = { ...draft, base: line.cita, conflicto: null, error: editing(line.hora) ? '' : draft.error };
       } else {
         this.stopLookup(key);
         next[key] = draftOf(line.cita);
@@ -755,6 +783,11 @@ export class PanelCitas {
 
 function rowKey(fecha: string, hora: string): string {
   return `${fecha}|${hora}`;
+}
+
+function changedFields(before: RowDraft, after: RowDraft): Partial<RowDraft> {
+  const fields = ['nombre', 'cedula', 'telefono', 'observacion', 'asistencia'] as const;
+  return Object.fromEntries(fields.filter((field) => before[field] !== after[field]).map((field) => [field, after[field]]));
 }
 
 /** Fila sin cambios, con los datos de la cita (o vacía). */

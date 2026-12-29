@@ -236,6 +236,97 @@ describe('PanelCitas · refresco automático', () => {
     expect(field('Nombre', '09:00').value).toBe('Pedro');
   });
 
+  function fillPedro(hora: string): void {
+    type('Nombre', hora, 'Pedro Paz');
+    type('Teléfono', hora, '3001112233');
+    type('Cédula', hora, '1000000001');
+  }
+
+  it('never retries a failed save over the patient who took the hour meanwhile', () => {
+    answer([]);
+    fillPedro('09:00');
+    saveButton('09:00').click();
+    const request = http.expectOne((r) => r.method === 'POST');
+    tick([LUIS]);
+    request.error(new ProgressEvent('error'));
+    fixture.detectChanges();
+    expect(conflict()).toContain('Luis Gómez');
+    expect(saveButton('09:00').disabled).toBe(true);
+    saveButton('09:00').click();
+    http.expectNone((r) => r.method === 'PATCH');
+    expect(field('Nombre', '09:00').value).toBe('Pedro Paz');
+  });
+
+  it('lets the patient of a taken hour be booked at another one', () => {
+    answer([]);
+    fillPedro('09:00');
+    tick([LUIS]);
+    http.expectOne('/api/v1/panel/patients/lookup').flush({ found: false, patientName: null, phone: null });
+    fillPedro('09:20');
+    saveButton('09:20').click();
+    http.expectOne((r) => r.url === APPOINTMENTS && r.method === 'POST').flush({}, { status: 500, statusText: 'x' });
+  });
+
+  it('keeps the confirmation of the bot when reception only changed the note', () => {
+    answer([MARTA]);
+    type('Observación', '08:20', 'Trae gafas');
+    tick([{ ...MARTA, attendance: 'CONFIRMO' }]);
+    click('Conservar lo mío');
+    saveButton('08:20').click();
+    const request = http.expectOne((r) => r.method === 'PATCH');
+    expect(request.request.body).toMatchObject({ notes: 'Trae gafas', attendance: 'CONFIRMO' });
+    request.flush({}, { status: 500, statusText: 'x' });
+  });
+
+  it('does not offer to keep mine when the same row now belongs to another patient', () => {
+    answer([MARTA]);
+    type('Observación', '08:20', 'Trae gafas');
+    tick([{ ...LUIS, id: MARTA.id, time: MARTA.time }]);
+    expect(conflict()).toContain('Luis Gómez');
+    expect(conflict()).not.toContain('Conservar lo mío');
+  });
+
+  it('lets a patient move to another hour right after deleting the first one', () => {
+    answer([MARTA]);
+    for (const name of ['Nombre', 'Teléfono', 'Observación', 'Cédula']) {
+      type(name, '08:20', '');
+    }
+    for (const name of ['Nombre', 'Teléfono']) {
+      type(name, '08:20', '');
+    }
+    saveButton('08:20').click();
+    http.expectOne((r) => r.method === 'DELETE').flush(null);
+    answer('down');
+    type('Nombre', '09:00', 'Marta Ruiz');
+    type('Teléfono', '09:00', '3205554433');
+    type('Cédula', '09:00', '52000111');
+    saveButton('09:00').click();
+    http.expectOne((r) => r.method === 'POST').flush({}, { status: 500, statusText: 'x' });
+  });
+
+  it('keeps what is typed in a row while it is being saved', () => {
+    answer([MARTA]);
+    type('Observación', '08:20', 'Control');
+    saveButton('08:20').click();
+    type('Nombre', '08:20', 'Marta Ruiz Paz');
+    const saved = { ...MARTA, notes: 'Control' };
+    http.expectOne((r) => r.method === 'PATCH').flush(saved);
+    answer([saved]);
+    expect(field('Nombre', '08:20').value).toBe('Marta Ruiz Paz');
+    expect(saveButton('08:20').disabled).toBe(false);
+    expect(conflict()).toBeNull();
+  });
+
+  it('clears the error when the unanswered save did reach the server', () => {
+    answer([MARTA]);
+    type('Observación', '08:20', 'Control');
+    saveButton('08:20').click();
+    http.expectOne((r) => r.method === 'PATCH').error(new ProgressEvent('error'));
+    tick([{ ...MARTA, notes: 'Control' }]);
+    expect(root.querySelector('.row-error')).toBeNull();
+    expect(conflict()).toBeNull();
+  });
+
   it('rests while the tab is hidden and refreshes on return', () => {
     answer([MARTA]);
     hidden = true;

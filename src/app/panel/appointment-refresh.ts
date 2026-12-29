@@ -20,7 +20,7 @@ export interface RowFields {
 
 /**
  * - `cambio`: la misma cita tiene otros datos.
- * - `ocupada`: en esa hora ahora hay otra cita.
+ * - `ocupada`: en esa hora ahora hay otra cita, o la misma pasó a otro paciente (desde la hoja).
  * - `cancelada`: la cita que se editaba ya no existe.
  * - `bloqueada`: la hora quedó bloqueada y sin cita.
  */
@@ -56,10 +56,24 @@ export function rowConflict(
     }
     return base ? 'cancelada' : null;
   }
-  if (base?.id !== actual.id) {
+  if (base?.id !== actual.id || base.cedula !== actual.cedula) {
     return 'ocupada';
   }
   return sameFields({ ...base, asistencia: base.asistencia ?? '' }, actual) ? null : 'cambio';
+}
+
+/** Lo que cambió quien edita, sobre la cita actual: lo que no tocó (un «Confirmó» del bot) no se pierde. */
+export function mergeMine<T extends RowFields>(row: T, base: Appointment | null, actual: Appointment | null): T {
+  if (!base || !actual) {
+    return row;
+  }
+  const next = { ...row };
+  for (const field of ['nombre', 'cedula', 'telefono', 'observacion', 'asistencia'] as const) {
+    if (row[field] === (base[field] ?? '')) {
+      (next as RowFields)[field] = actual[field] ?? '';
+    }
+  }
+  return next;
 }
 
 /** En una hora ocupada o bloqueada no se puede insistir: se pisaría la cita de otro paciente. */
