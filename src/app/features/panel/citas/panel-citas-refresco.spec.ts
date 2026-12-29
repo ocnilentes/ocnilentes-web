@@ -440,6 +440,23 @@ describe('PanelCitas · refresco automático', () => {
     });
   });
 
+  it('still asks to confirm the phone when the save of the previous patient ends', () => {
+    answer([]);
+    fillPedro('09:00');
+    save('09:00');
+    const write = http.expectOne((r) => r.method === 'POST' && r.url === APPOINTMENTS);
+    type('Cédula', '09:00', '1012345678');
+    vi.advanceTimersByTime(600);
+    http.expectOne(LOOKUP).flush({ found: true, patientName: 'Ana Pérez', phone: null });
+    fixture.detectChanges();
+    click('Usar datos', row('09:00'));
+    expect(row('09:00').textContent).toContain('falta confirmar el celular');
+    const pedro = { ...LUIS, id: 'c3', patientName: 'Pedro Paz', documentNumber: '1000000001', phone: '573001112233' };
+    write.flush(pedro);
+    answer([pedro]);
+    expect(row('09:00').textContent).toContain('falta confirmar el celular');
+  });
+
   it('sends once when an old failed save enables the button of a waiting row', () => {
     answer([]);
     fillPedro('09:00');

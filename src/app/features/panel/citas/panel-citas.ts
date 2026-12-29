@@ -793,7 +793,9 @@ export class PanelCitas {
       ...draftOf(cita),
       ...changedFields(sent, draft),
       // Con otra cédula, la búsqueda ya es del paciente nuevo: su aviso sigue valiendo.
-      ...(sent.cedula === draft.cedula ? {} : { busqueda: draft.busqueda, auto: draft.auto }),
+      ...(sent.cedula === draft.cedula
+        ? {}
+        : { busqueda: draft.busqueda, auto: draft.auto, telefonoPorConfirmar: draft.telefonoPorConfirmar }),
     }));
   }
 
