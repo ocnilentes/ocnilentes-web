@@ -22,6 +22,8 @@ import {
   PatientLookup,
   PublicOrderStatus,
   SaveScheduleExceptionRequest,
+  AttendancePeriod,
+  AttendanceReport,
   ScheduleBlock,
   ScheduleException,
   Seller,
@@ -33,6 +35,7 @@ import {
 } from './panel.models';
 import {
   WireAppointment,
+  WireAttendanceReport,
   WireCommissionReport,
   WireLoginResponse,
   WireOrder,
@@ -47,6 +50,8 @@ import {
   appointmentCreateToWire,
   appointmentFromWire,
   appointmentUpdateToWire,
+  attendancePeriodToWire,
+  attendanceReportFromWire,
   commissionReportFromWire,
   newOrderToWire,
   orderFromWire,
@@ -290,6 +295,14 @@ export class PanelApi {
     return this.http
       .get<WireCommissionReport>(`${this.base}/panel/reports/commissions`, { params })
       .pipe(map(commissionReportFromWire));
+  }
+
+  /** Pacientes que asistieron en el día, semana, mes o año que contiene `fecha`. */
+  attendanceReport(periodo: AttendancePeriod, fecha: string): Observable<AttendanceReport> {
+    const params = new HttpParams().set('period', attendancePeriodToWire(periodo)).set('date', fecha);
+    return this.http
+      .get<WireAttendanceReport>(`${this.base}/panel/reports/attendance`, { params })
+      .pipe(map(attendanceReportFromWire));
   }
 
   publicOrder(numeroOrden: string): Observable<PublicOrderStatus> {

@@ -12,7 +12,7 @@ export type ExceptionField = 'fecha' | 'fechaFin' | 'entrada' | 'salida' | 'almu
 export type ExceptionErrors = Partial<Record<ExceptionField, string>>;
 
 export interface ExceptionFormValue {
-  consultorio: Consultorio;
+  consultorio: Consultorio | 'AMBOS';
   fecha: string;
   fechaFin: string;
   entrada: string;
@@ -40,13 +40,15 @@ export function newExceptionForm(consultorio: Consultorio, fecha: string): Excep
  * consultorio B atiende distinto los sábados); si alguien ya las cambió, se respetan.
  */
 export function withDate(form: ExceptionFormValue, fecha: string): ExceptionFormValue {
-  const before = regularHours(form.consultorio, form.fecha);
+  // «Ambos» no tiene un horario normal propio: se compara con el del A.
+  const office = form.consultorio === 'AMBOS' ? 'A' : form.consultorio;
+  const before = regularHours(office, form.fecha);
   const untouched =
     form.entrada === before.entrada &&
     form.salida === before.salida &&
     form.almuerzoInicio === before.almuerzoInicio &&
     form.almuerzoFin === before.almuerzoFin;
-  return { ...form, fecha, ...(untouched && ISO_DATE.test(fecha) ? regularHours(form.consultorio, fecha) : {}) };
+  return { ...form, fecha, ...(untouched && ISO_DATE.test(fecha) ? regularHours(office, fecha) : {}) };
 }
 
 export function exceptionForm(exception: ScheduleException): ExceptionFormValue {
@@ -110,7 +112,7 @@ export function exceptionRequest(
   }
   return {
     payload: {
-      consultorio: value.consultorio,
+      consultorio: value.consultorio === 'AMBOS' ? null : value.consultorio,
       fecha,
       ...(fechaFin && fechaFin !== fecha ? { fechaFin } : {}),
       entrada,

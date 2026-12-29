@@ -1,0 +1,89 @@
+@if (errorMessage()) {
+  <p class="detail-state" role="alert">
+    {{ errorMessage() }}
+    <button type="button" class="ghost small" (click)="load()">Volver a intentar</button>
+  </p>
+} @else if (report(); as report) {
+  @if (periodo() === 'DIA') {
+    @if (report.pacientes.length > 0) {
+      <table class="attendance-table" [class.data-table]="!nested()" [class.items]="nested()">
+        <thead>
+          <tr>
+            <th scope="col">Hora</th>
+            <th scope="col">Paciente</th>
+            <th scope="col">Cédula</th>
+            <th scope="col">Consultorio</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (cita of report.pacientes; track cita.id) {
+            <tr>
+              <td class="hora">{{ cita.hora }}</td>
+              <td>{{ cita.nombre }} @if (cita.adicional) {<span class="extra-tag">Adicional</span>}</td>
+              <td>{{ cita.cedula || '—' }}</td>
+              <td>Consultorio {{ cita.consultorio }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <p class="detail-state">Ese día no hay pacientes marcados «Asistió».</p>
+    }
+    @if (nested() && report.sinCerrar.length > 0) {
+      <p class="detail-state">
+        <strong>Sin cerrar:</strong>
+        @for (cita of report.sinCerrar; track cita.id; let last = $last) {
+          {{ cita.hora }} {{ cita.nombre }} (consultorio {{ cita.consultorio }}){{ last ? '' : ',' }}
+        }
+      </p>
+    }
+  } @else {
+    <table class="attendance-table" [class.data-table]="!nested()" [class.items]="nested()">
+      <thead>
+        <tr>
+          <th scope="col">{{ periodo() === 'ANIO' ? 'Mes' : 'Día' }}</th>
+          <th scope="col" class="number">Asistieron</th>
+          <th scope="col" class="number">Consultorio A</th>
+          <th scope="col" class="number">Consultorio B</th>
+          <th scope="col" class="number">Adicionales</th>
+          <th scope="col" class="number">No asistieron</th>
+          <th scope="col" class="number">Cancelaron</th>
+          <th scope="col" class="number">Sin cerrar</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track row.desde) {
+          <tr [attr.data-row]="row.desde">
+            <td class="dia">
+              <button
+                type="button"
+                class="plain accordion"
+                [attr.aria-expanded]="expanded().has(row.desde)"
+                [attr.aria-controls]="'detalle-' + periodo() + row.desde"
+                (click)="toggle(row.desde)"
+              >
+                <span class="chevron" aria-hidden="true"></span>{{ label(row.desde) }}
+              </button>
+            </td>
+            <td class="number strong">{{ row.totales.asistieron }}</td>
+            <td class="number">{{ row.totales.consultorioA }}</td>
+            <td class="number">{{ row.totales.consultorioB }}</td>
+            <td class="number">{{ row.totales.adicionales }}</td>
+            <td class="number">{{ row.totales.noAsistieron }}</td>
+            <td class="number">{{ row.totales.cancelaron }}</td>
+            <td class="number">{{ row.totales.sinCerrar }}</td>
+          </tr>
+          @if (expanded().has(row.desde)) {
+            <tr class="detail" [id]="'detalle-' + periodo() + row.desde">
+              <td colspan="8">
+                <app-attendance-detail [periodo]="childPeriod()" [fecha]="row.desde" />
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  }
+} @else {
+  <p class="detail-state" role="status">Cargando detalle…</p>
+}

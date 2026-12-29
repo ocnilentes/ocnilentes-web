@@ -1,4 +1,5 @@
 import {
+  additionalHours,
   agendaRows,
   assignConsultorio,
   cedulaError,
@@ -39,6 +40,20 @@ describe('appointment schedule', () => {
     expect(mondayB.at(-1)?.hora).toBe('17:40');
     expect(agendaRows('B', '2026-12-05').find((row) => row.hora === '12:20')?.lunch).toBe(true);
     expect(agendaRows('A', '2026-11-29')).toEqual([]);
+  });
+
+  it('offers additional hours only outside the hours of that day', () => {
+    const all = additionalHours('A', '2026-11-30', null, () => true);
+    expect(all.map((group) => group.grupo)).toEqual(['Antes de la entrada', 'Almuerzo', 'Después de la salida']);
+    expect(all[0].horas[0]).toBe('06:00');
+    expect(all[0].horas.at(-1)).toBe('07:40');
+    expect(all[1].horas).toEqual(['12:00', '12:20', '12:40']);
+    expect(all[2].horas[0]).toBe('17:00');
+    expect(all[2].horas.at(-1)).toBe('20:40');
+    expect(additionalHours('A', '2026-11-30', null, (hora) => hora === '12:20')).toEqual([
+      { grupo: 'Almuerzo', horas: ['12:20'] },
+    ]);
+    expect(additionalHours('A', '2026-11-29', null, () => true)).toEqual([]);
   });
 
   it('saves a filled row and clears an occupied one', () => {

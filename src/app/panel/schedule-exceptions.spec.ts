@@ -26,6 +26,13 @@ describe('horarios especiales', () => {
     });
   });
 
+  it('sends no office when it applies to both', () => {
+    const both = { ...base, consultorio: 'AMBOS' as const };
+    const result = exceptionRequest(both, TODAY);
+    expect('payload' in result && scheduleExceptionToWire(result.payload).office).toBeNull();
+    expect(withDate(both, '2026-12-30')).toMatchObject({ consultorio: 'AMBOS', entrada: '07:00', salida: '15:00' });
+  });
+
   it('checks dates and times like the server', () => {
     const errors = (overrides: object) => {
       const result = exceptionRequest({ ...base, ...overrides }, TODAY);

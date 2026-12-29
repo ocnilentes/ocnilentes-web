@@ -84,6 +84,39 @@ function scheduleRows(consultorio: Consultorio, isoDate: string, exception: Sche
   ];
 }
 
+export interface AdditionalHours {
+  grupo: string;
+  horas: string[];
+}
+
+/**
+ * Horas para un adicional: de 06:00 a 20:40, por fuera del horario del día. `available` descarta las que
+ * ya tienen cita o están bloqueadas. Vacío si ese día no se atiende.
+ */
+export function additionalHours(
+  consultorio: Consultorio,
+  isoDate: string,
+  exception: ScheduleException | null,
+  available: (hora: string) => boolean,
+): AdditionalHours[] {
+  const rows = scheduleRows(consultorio, isoDate, exception);
+  const working = rows
+    .filter((row) => !row.lunch)
+    .map((row) => row.hora)
+    .sort();
+  if (working.length === 0) {
+    return [];
+  }
+  const free = range('06:00', '21:00').filter((hora) => !working.includes(hora) && available(hora));
+  const first = working[0];
+  const last = working[working.length - 1];
+  return [
+    { grupo: 'Antes de la entrada', horas: free.filter((hora) => hora < first) },
+    { grupo: 'Almuerzo', horas: free.filter((hora) => hora > first && hora < last) },
+    { grupo: 'Después de la salida', horas: free.filter((hora) => hora > last) },
+  ].filter((group) => group.horas.length > 0);
+}
+
 export function planRowSave(draft: RowDraftInput, occupied: boolean): RowPlan {
   const nombre = draft.nombre.trim();
   const telefono = draft.telefono.trim();

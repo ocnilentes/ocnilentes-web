@@ -115,4 +115,83 @@ describe('PanelCitas · bloqueos de agenda', () => {
     expect(root.querySelectorAll('tr.blocked').length).toBe(0);
     expect(root.querySelector('input[aria-label="Nombre 08:00"]')).not.toBeNull();
   });
+
+  const button = (scope: ParentNode, label: string) =>
+    Array.from(scope.querySelectorAll('button')).find((item) => item.textContent?.trim() === label)!;
+  const type = (root: HTMLElement, name: string, value: string) => {
+    const input = root.querySelector(`input[aria-label="${name}"]`) as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  };
+
+  it('adds an additional at lunch and sends it marked', () => {
+    const root = setup([{ id: 'b1', startTime: '18:00', endTime: '19:00', office: 'A', fullDay: false, reason: '' }]);
+    button(root, '+ Adicional').click();
+    TestBed.tick();
+    const select = root.querySelector('select[name="horaAdicional"]') as HTMLSelectElement;
+    const options = Array.from(select.options).map((option) => option.value);
+    expect(options).toContain('12:20');
+    expect(options).not.toContain('08:00');
+    expect(options).not.toContain('18:20');
+    select.value = '12:20';
+    select.dispatchEvent(new Event('change'));
+    button(root.querySelector('[role="dialog"]')!, 'Continuar').click();
+    TestBed.tick();
+
+    const row = root.querySelector('input[aria-label="Nombre 12:20"]')!.closest('tr')!;
+    expect(row.querySelector('.extra-tag')?.textContent).toBe('Adicional');
+    expect(root.querySelectorAll('tr.lunch')).toHaveLength(2);
+    type(root, 'Nombre 12:20', 'Ana Perez');
+    type(root, 'Teléfono 12:20', '3001112233');
+    type(root, 'Cédula 12:20', '1000000001');
+    TestBed.tick();
+    button(row, 'Guardar').click();
+    http.expectOne('/api/v1/panel/patients/lookup').flush({ found: false, patientName: null, phone: null });
+    const request = http.expectOne((r) => r.url === '/api/v1/panel/appointments' && r.method === 'POST');
+    expect(request.request.body).toMatchObject({ time: '12:20', office: 'A', additional: true });
+    request.flush({ code: 'NOT_ADDITIONAL' }, { status: 422, statusText: 'x' });
+    TestBed.tick();
+    expect(root.querySelector('.row-error')?.textContent).toContain('ya es del horario');
+  });
+
+  it('keeps the other unsaved additionals after saving one', () => {
+    const root = setup([]);
+    for (const hora of ['06:00', '06:20']) {
+      button(root, '+ Adicional').click();
+      TestBed.tick();
+      const select = root.querySelector('select[name="horaAdicional"]') as HTMLSelectElement;
+      select.value = hora;
+      select.dispatchEvent(new Event('change'));
+      button(root.querySelector('[role="dialog"]')!, 'Continuar').click();
+      TestBed.tick();
+      type(root, `Nombre ${hora}`, `Paciente ${hora}`);
+      type(root, `Teléfono ${hora}`, '3001112233');
+      type(root, `Cédula ${hora}`, `10000000${hora.slice(3)}`);
+      TestBed.tick();
+    }
+    button(root.querySelector('input[aria-label="Nombre 06:00"]')!.closest('tr')!, 'Guardar').click();
+    http.expectOne('/api/v1/panel/patients/lookup').flush({ found: false, patientName: null, phone: null });
+    http.expectOne((r) => r.method === 'POST').flush({ ...CITA, time: '06:00', additional: true });
+    http.match((r) => r.url !== '/api/v1/panel/appointments').forEach((r) => r.flush([]));
+    http
+      .expectOne((r) => r.url === '/api/v1/panel/appointments')
+      .flush([{ ...CITA, date: workingDay(), time: '06:00', additional: true }]);
+    TestBed.tick();
+    expect((root.querySelector('input[aria-label="Nombre 06:20"]') as HTMLInputElement).value).toBe('Paciente 06:20');
+    expect(root.querySelectorAll('.extra-tag')).toHaveLength(2);
+  });
+
+  it('discards an additional that was not saved and tags the saved ones', () => {
+    const root = setup([], [], [{ ...CITA, time: '18:00', additional: true }]);
+    expect(root.querySelectorAll('.extra-tag')).toHaveLength(1);
+    button(root, '+ Adicional').click();
+    TestBed.tick();
+    button(root.querySelector('[role="dialog"]')!, 'Continuar').click();
+    TestBed.tick();
+    expect(root.querySelector('input[aria-label="Nombre 06:00"]')).not.toBeNull();
+    button(root, 'Descartar').click();
+    TestBed.tick();
+    expect(root.querySelector('input[aria-label="Nombre 06:00"]')).toBeNull();
+    expect(root.querySelectorAll('.extra-tag')).toHaveLength(1);
+  });
 });

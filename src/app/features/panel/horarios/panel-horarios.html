@@ -98,13 +98,29 @@
       <form class="block-form" novalidate (keydown.enter)="onEnter($event)" (submit)="$event.preventDefault()">
         @if (target(); as item) {
           <p>{{ dayLabel(item.fecha) }} · Consultorio {{ item.consultorio }}</p>
+          <label>
+            Aplicar a
+            <select name="consultorio" aria-describedby="ambos-hint" (change)="setConsultorio($event)">
+              <option [value]="item.consultorio" [selected]="form().consultorio === item.consultorio">
+                Solo consultorio {{ item.consultorio }}
+              </option>
+              <option value="AMBOS" [selected]="form().consultorio === 'AMBOS'">Ambos consultorios</option>
+            </select>
+            @if (form().consultorio === 'AMBOS') {
+              <span class="hint" id="ambos-hint">{{ AMBOS_HINT }}</span>
+            }
+          </label>
         } @else {
           <label>
             Consultorio
-            <select data-autofocus name="consultorio" (change)="setConsultorio($event)">
+            <select data-autofocus name="consultorio" aria-describedby="ambos-hint" (change)="setConsultorio($event)">
               <option value="A" [selected]="form().consultorio === 'A'">Consultorio A</option>
               <option value="B" [selected]="form().consultorio === 'B'">Consultorio B</option>
+              <option value="AMBOS" [selected]="form().consultorio === 'AMBOS'">Ambos consultorios</option>
             </select>
+            @if (form().consultorio === 'AMBOS') {
+              <span class="hint" id="ambos-hint">{{ AMBOS_HINT }}</span>
+            }
           </label>
           <div class="pair">
             <label>
@@ -246,7 +262,7 @@
       }
       @if (conflicts().length > 0) {
         <ul class="conflicts" aria-label="Citas que quedarían por fuera">
-          @for (cita of conflicts(); track cita.fecha + cita.hora) {
+          @for (cita of conflicts(); track cita.fecha + cita.hora + cita.consultorio) {
             <li>{{ formatIsoDate(cita.fecha) }}, {{ cita.hora }} · Consultorio {{ cita.consultorio }} · {{ cita.nombre }}</li>
           }
         </ul>
@@ -275,7 +291,7 @@
       }
       @if (conflicts().length > 0) {
         <ul class="conflicts" aria-label="Citas que quedarían por fuera">
-          @for (cita of conflicts(); track cita.fecha + cita.hora) {
+          @for (cita of conflicts(); track cita.fecha + cita.hora + cita.consultorio) {
             <li>{{ formatIsoDate(cita.fecha) }}, {{ cita.hora }} · Consultorio {{ cita.consultorio }} · {{ cita.nombre }}</li>
           }
         </ul>

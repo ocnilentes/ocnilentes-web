@@ -148,7 +148,10 @@ describe('panel access', () => {
   it('lands every role on its own modules', () => {
     expect(modulesFor('SUPER_ADMIN').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'horarios', 'ordenes', 'usuarios', 'vendedores', 'reportes']);
     expect(modulesFor('ADMIN').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'horarios', 'ordenes', 'usuarios', 'vendedores', 'reportes']);
-    expect(modulesFor('ADMIN').at(-1)?.children?.map((child) => child.path)).toEqual(['reportes/comisiones']);
+    expect(modulesFor('ADMIN').at(-1)?.children?.map((child) => child.path)).toEqual([
+      'reportes/comisiones',
+      'reportes/asistencia',
+    ]);
     expect(modulesFor('RECEPCION').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'horarios']);
     expect(canOpen('DOCTOR', 'bloqueos')).toBe(true);
     expect(canOpen('GESTOR_ORDENES', 'bloqueos')).toBe(false);
@@ -166,6 +169,8 @@ describe('panel access', () => {
     expect(canOpen('SUPER_ADMIN', 'vendedores')).toBe(true);
     expect(canOpen('GESTOR_ORDENES', 'reportes/comisiones')).toBe(false);
     expect(canOpen('GESTOR_ORDENES', 'vendedores')).toBe(false);
+    expect(canOpen('ADMIN', 'reportes/asistencia')).toBe(true);
+    expect(canOpen('DOCTOR', 'reportes/asistencia')).toBe(false);
     expect(canOpen('RECEPCION', 'reportes')).toBe(false);
     expect(canOpen('SIN_ACCESO', 'citas')).toBe(false);
     expect(modulesFor('DOCTOR').map((module) => module.path)).toEqual(['citas', 'bloqueos', 'horarios']);

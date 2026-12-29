@@ -4,7 +4,7 @@
       <h1>{{ heading() }}</h1>
       <p class="lead">
         @if (canEdit()) {
-          Edita la fila y guárdala. El almuerzo no se agenda.
+          Edita la fila y guárdala. Para atender en el almuerzo o fuera del horario, agrega un adicional.
         } @else {
           Solo consulta. Desde este consultorio no se editan las filas.
         }
@@ -25,11 +25,18 @@
       } @else {
         <span class="chip">Consultorio {{ activeConsultorio() }}</span>
       }
+      @if (canAddExtra() && !loading() && !errorMessage()) {
+        <button type="button" class="add-extra" (click)="openExtra()">+ Adicional</button>
+      }
     </div>
   </header>
 
   @if (example()) {
     <p class="note">Sin conexión se muestra la grilla de prueba. Lo que guardes queda solo en este equipo.</p>
+  }
+
+  @if (stale()) {
+    <p class="note stale" role="status">No pudimos actualizar la agenda: puede haber cambios que no ves. Seguimos intentando.</p>
   }
 
   @if (specialHours(); as special) {
@@ -72,10 +79,10 @@
               <tbody>
                 @for (line of day.lines; track line.hora) {
                   <tr [class]="lineClass(day.fecha, line)">
-                    <td class="hora">{{ line.hora }}</td>
+                    <td class="hora">{{ line.hora }}@if (line.adicional) {<span class="extra-tag">Adicional</span>}</td>
                     @if (line.lunch) {
                       <td class="lunch-label" [attr.colspan]="canEdit() ? 6 : 5">Almuerzo</td>
-                    } @else if (line.bloqueo) {
+                    } @else if (line.bloqueo && !draft(day.fecha, line.hora).conflicto) {
                       <td class="blocked-label" [attr.colspan]="canEdit() ? 6 : 5">{{ blockedLabel(line.bloqueo) }}</td>
                     } @else if (canEdit()) {
                       @let aviso = notice(day.fecha, line.hora);
@@ -145,13 +152,24 @@
                         <button
                           type="button"
                           class="ghost row-save"
-                          [disabled]="!dirty(day.fecha, line.hora, line.cita)"
+                          [disabled]="!dirty(day.fecha, line.hora, line.cita) || draft(day.fecha, line.hora).conflicto"
                           [attr.aria-disabled]="draft(day.fecha, line.hora).saving ? true : null"
                           (keydown.enter)="ignoreRepeat($event)"
                           (click)="save(day.fecha, line.hora, line.cita)"
                         >
                           {{ draft(day.fecha, line.hora).saving ? 'Guardando…' : 'Guardar' }}
                         </button>
+                        @if (line.adicional && !line.cita) {
+                          <button
+                            type="button"
+                            class="ghost row-save discard"
+                            [attr.aria-label]="'Descartar adicional ' + line.hora"
+                            [disabled]="draft(day.fecha, line.hora).saving"
+                            (click)="discardExtra(day.fecha, line.hora)"
+                          >
+                            Descartar
+                          </button>
+                        }
                       </td>
                     } @else {
                       <td>{{ line.cita?.cedula }}</td>
@@ -165,7 +183,34 @@
                       </td>
                     }
                   </tr>
-                  @if (!line.lunch && !line.bloqueo && draft(day.fecha, line.hora).error) {
+                  @if (draft(day.fecha, line.hora).conflicto; as conflicto) {
+                    <tr class="row-conflict">
+                      <td colspan="7">
+                        <div class="conflict-message" role="alert">
+                          <span>{{ conflictText(conflicto, line.cita) }}</span>
+                          <button
+                            type="button"
+                            class="ghost row-save"
+                            [attr.aria-label]="(line.cita ? 'Ver la nueva ' : 'Descartar lo mío ') + line.hora"
+                            (click)="takeTheirs(day.fecha, line.hora, line.cita)"
+                          >
+                            {{ line.cita ? 'Ver la nueva' : 'Descartar lo mío' }}
+                          </button>
+                          @if (canKeepMine(conflicto)) {
+                            <button
+                              type="button"
+                              class="ghost row-save"
+                              [attr.aria-label]="'Conservar lo mío ' + line.hora"
+                              (click)="keepMine(day.fecha, line.hora, line.cita)"
+                            >
+                              Conservar lo mío
+                            </button>
+                          }
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                  @if (!line.lunch && !line.bloqueo && draft(day.fecha, line.hora).error && !draft(day.fecha, line.hora).conflicto) {
                     @let aviso = notice(day.fecha, line.hora);
                     <tr class="row-error" [attr.data-hora]="line.hora">
                       <td [attr.colspan]="canEdit() ? 7 : 6">
@@ -198,3 +243,31 @@
     </div>
   }
 </main>
+
+@if (choosingExtra()) {
+  <app-modal
+    heading="Agregar adicional"
+    [confirmLabel]="extraOptions().length > 0 ? 'Continuar' : 'Entendido'"
+    [cancelLabel]="extraOptions().length > 0 ? 'Cancelar' : ''"
+    (confirmed)="addExtra()"
+    (cancelled)="choosingExtra.set(false)"
+  >
+    @if (extraOptions().length > 0) {
+      <p>{{ formatIsoDate(fecha()) }} · Consultorio {{ activeConsultorio() }}. Solo se abre esa hora; el bot no la ofrece.</p>
+      <label class="extra-hour">
+        Hora
+        <select data-autofocus name="horaAdicional" (change)="chooseExtraHour($event)">
+          @for (group of extraOptions(); track group.grupo) {
+            <optgroup [label]="group.grupo">
+              @for (hora of group.horas; track hora) {
+                <option [value]="hora" [selected]="hora === extraHour()">{{ hora }}</option>
+              }
+            </optgroup>
+          }
+        </select>
+      </label>
+    } @else {
+      <p>No quedan horas libres para un adicional ese día: están ocupadas o bloqueadas.</p>
+    }
+  </app-modal>
+}

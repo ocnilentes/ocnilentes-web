@@ -406,6 +406,8 @@ describe('PanelCitas · paciente por cédula', () => {
 
     const saving = (hora = '08:00') =>
       button('Guardando…', hora)?.getAttribute('aria-disabled') === 'true';
+    /** Aviso de que la cita cambió en el servidor. */
+    const changed = () => root.querySelector('.row-conflict')?.textContent ?? '';
     const error = () => root.querySelector('.row-error')?.textContent?.trim() ?? '';
 
     /** Una sola escritura, con estos datos; la responde y atiende la recarga. */
@@ -725,13 +727,13 @@ describe('PanelCitas · paciente por cédula', () => {
       expectWrite({ patientName: 'Pedro Prueba' });
     });
 
-    it('starts the 800 ms again when a reload shows the conflict anew', () => {
+    it('does not start the 800 ms again when the day refreshes', () => {
       const { other, search } = saveTwoRows();
       answer(ANA, search);
       wait(700);
       other.flush({});
       answerLoad([SAVED]);
-      wait(799);
+      wait(99);
       save();
       http.expectNone(isWrite);
       wait(1);
@@ -920,9 +922,9 @@ describe('PanelCitas · paciente por cédula', () => {
         it('shows the appointment that someone else put there', () => {
           const { other, search } = saveSpecialRow();
           reload(other, [{ ...SAVED, id: 'c9', time: '07:00' }]);
-          expect(search.cancelled).toBe(true);
-          expect(row('07:00')).toEqual(['Marta Ruiz', '3205554433']);
-          expect(error()).toContain('no se guardó');
+          answer(NOBODY, search);
+          expect(row('07:00')).toEqual(['Pedro Prueba', '3110000000']);
+          expect(changed()).toContain('ya la ocupó otra cita: Marta Ruiz');
           wait(3000);
           http.expectNone(isWrite);
         });
@@ -947,9 +949,9 @@ describe('PanelCitas · paciente por cédula', () => {
       const { other, search } = saveTwoRows();
       other.flush({});
       answerLoad([{ ...SAVED, id: 'c9', time: '08:00' }]);
-      expect(search.cancelled).toBe(true);
-      expect(row()).toEqual(['Marta Ruiz', '3205554433']);
-      expect(error()).toContain('no se guardó');
+      answer(NOBODY, search);
+      expect(row()).toEqual(['Pedro Prueba', '3110000000']);
+      expect(changed()).toContain('ya la ocupó otra cita: Marta Ruiz');
       wait(3000);
       http.expectNone(isWrite);
     });
@@ -972,9 +974,6 @@ describe('PanelCitas · paciente por cédula', () => {
         }
         other.flush({});
         answerLoad([cita]);
-        if (estado === 'en espera') {
-          expect(search.cancelled).toBe(cita !== SAVED);
-        }
         return search;
       }
 
@@ -982,13 +981,14 @@ describe('PanelCitas · paciente por cédula', () => {
         ['otro paciente', CARLOS],
         ['otra nota', { ...SAVED, notes: 'Trae fórmula' }],
         ['otra asistencia', { ...SAVED, attendance: 'LLEGO' }],
-      ])('shows the appointment changed by someone else: %s', (_, cita) => {
-        reload(cita);
-        expect(field('Cédula', '08:20').value).toBe(cita.documentNumber);
-        expect(row('08:20')).toEqual([cita.patientName, cita.phone.slice(2)]);
-        expect(field('Observación', '08:20').value).toBe(cita.notes ?? '');
-        expect(error()).toContain('no se guardó');
-        expect(notice('08:20')).toBe('');
+      ])('keeps the text, warns and sends nothing when someone else changed it: %s', (_, cita) => {
+        const search = reload(cita);
+        if (estado === 'en espera') {
+          answer(NOBODY, search);
+        }
+        expect(field('Cédula', '08:20').value).toBe('1012345678');
+        expect(changed()).toContain(cita.patientName);
+        expect(error()).toBe('');
         expect(button('Guardar', '08:20').disabled).toBe(true);
         wait(3000);
         http.expectNone(isWrite);
@@ -1006,7 +1006,7 @@ describe('PanelCitas · paciente por cédula', () => {
     });
 
     it.each(['cédula original', 'Usar datos'])(
-      'treats the row as any other once the conflict is solved: %s',
+      'keeps the row being edited after the conflict is solved: %s',
       (salida) => {
         const { other, search } = saveTwoRows('08:20');
         answer(ANA, search);
@@ -1019,9 +1019,9 @@ describe('PanelCitas · paciente por cédula', () => {
         type('Observación', 'Llamar antes', '08:20');
         other.flush({});
         answerLoad([CARLOS]);
-        expect(row('08:20')).toEqual(['Carlos Mora', '3150001122']);
-        expect(field('Observación', '08:20').value).toBe('Trae fórmula');
-        expect(error()).toBe('');
+        expect(field('Observación', '08:20').value).toBe('Llamar antes');
+        expect(changed()).toContain('Carlos Mora');
+        expect(button('Guardar', '08:20').disabled).toBe(true);
       },
     );
 
@@ -1090,7 +1090,7 @@ describe('PanelCitas · paciente por cédula', () => {
     http.expectNone(LOOKUP);
   });
 
-  it('drops the searches of a row that an overlapped load restores', () => {
+  it('ignores the answer of a load that another date replaced', () => {
     setup();
     const date = root.querySelector('input[type="date"]') as HTMLInputElement;
     for (const day of ['2026-12-22', '2026-12-23']) {
@@ -1100,22 +1100,10 @@ describe('PanelCitas · paciente por cédula', () => {
     http.match((r) => r.url === '/api/v1/panel/schedule-blocks').forEach((r) => r.flush([]));
     http.match((r) => r.url === '/api/v1/panel/schedule-exceptions').forEach((r) => r.flush([]));
     const [first, second] = http.match((r) => r.url === APPOINTMENTS);
-    // La primera respuesta muestra la grilla mientras la segunda sigue en camino.
-    answer([], first);
-    type('Cédula', '1012345678', '08:20');
-    wait();
-    const running = http.expectOne(LOOKUP);
-    type('Cédula', '1099999999', '08:40');
+    expect(first.cancelled).toBe(true);
     answer([{ ...SAVED, date: '2026-12-23' }], second);
     expect(field('Cédula', '08:20').value).toBe('52000111');
-    if (!running.cancelled) {
-      answer(ANA, running);
-    }
-    expect(notice('08:20')).toBe('');
-    expect(button('Usar datos', '08:20')).toBeUndefined();
     expect(row('08:20')).toEqual(['Marta Ruiz', '3205554433']);
-    wait();
-    http.expectNone(LOOKUP);
   });
 
   it('does not send a paused search after the session is lost', () => {

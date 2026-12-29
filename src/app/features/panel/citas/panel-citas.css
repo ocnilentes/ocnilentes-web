@@ -20,7 +20,12 @@
 }
 
 .agenda.is-editable {
-  min-width: 66rem;
+  min-width: 58rem;
+}
+
+.agenda.is-editable input {
+  width: 100%;
+  min-width: 7rem;
 }
 
 .agenda:not(.is-editable) td {
@@ -113,6 +118,37 @@
   }
 }
 
+/* Adicional: cita por fuera del horario (texto + color, nunca solo color). */
+.extra-tag {
+  display: block;
+  width: fit-content;
+  padding: 0.1rem 0.5rem;
+  color: #5b2a9d;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.4;
+  background: #f0e8fd;
+  border-radius: var(--radius-pill);
+}
+
+.add-extra {
+  min-height: 2.5rem;
+  padding-inline: 1.1rem;
+}
+
+.row-save.discard {
+  display: block;
+  width: 100%;
+  margin-top: 0.35rem;
+}
+
+.extra-hour {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--text);
+  font-weight: 600;
+}
+
 /* Marca a la izquierda de la fila según la asistencia. */
 .agenda tr.tone-confirmado .hora {
   box-shadow: inset 4px 0 0 #2d68f9;
@@ -157,10 +193,40 @@
   text-align: right;
 }
 
+/* Los botones quedan siempre a la vista; si la tabla no cabe, se desplaza por debajo de ellos. */
+.agenda .row-action {
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+  box-shadow: -1px 0 0 var(--line);
+}
+
 .row-save {
   min-height: 2.4rem;
   padding: 0.3rem 1rem;
   font-size: 0.88rem;
+}
+
+.stale {
+  background: #fff1cc;
+}
+
+/* La cita cambió en el servidor con la fila a medio escribir. */
+.row-conflict td {
+  padding-block: 0.6rem;
+  white-space: normal;
+  background: #fff8e5;
+}
+
+.conflict-message {
+  position: sticky;
+  left: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  width: fit-content;
+  max-width: calc(100cqi - 1.5rem);
 }
 
 .row-error td {
