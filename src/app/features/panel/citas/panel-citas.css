@@ -207,6 +207,33 @@
   font-size: 0.88rem;
 }
 
+.stale {
+  background: #fff1cc;
+}
+
+/* La cita cambió en el servidor con la fila a medio escribir. */
+.row-conflict td {
+  padding-block: 0.6rem;
+  white-space: normal;
+  background: #fff8e5;
+}
+
+/* En pantallas angostas la tabla se desplaza: el aviso y sus botones quedan siempre a la vista. */
+.table-scroll {
+  container-type: inline-size;
+}
+
+.conflict-message {
+  position: sticky;
+  left: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  width: fit-content;
+  max-width: calc(100cqi - 1.5rem);
+}
+
 .row-error td {
   padding-block: 0.5rem;
   color: var(--notice);
