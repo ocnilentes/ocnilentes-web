@@ -646,6 +646,9 @@ export class PanelCitas {
     const draft = this.draft(fecha, hora);
     const conflicto = rowConflict(draft, draft.base, line?.cita ?? null, !!line?.bloqueo);
     this.patchDraft(rowKey(fecha, hora), () => ({ conflicto }));
+    if (conflicto) {
+      this.holdView([hora]);
+    }
     return conflicto !== null;
   }
 
@@ -731,39 +734,57 @@ export class PanelCitas {
 
   private setDraftError(key: string, message: string): void {
     this.patchDraft(key, () => ({ saving: false, error: message }));
-    // El servidor puede rechazar un guardado cuando ya se salió de la vista.
-    if (message && !this.destroyRef.destroyed) {
-      const working = this.workingRow();
-      const top = working?.getBoundingClientRect().top ?? 0;
-      afterNextRender(() => this.revealMessage(key.split('|')[1], working, top), { injector: this.injector });
+    if (message) {
+      this.holdView([key.split('|')[1]]);
     }
   }
 
   /**
-   * El mensaje sale debajo de la fila: en la última visible quedaría tapado. Se desplaza lo justo, y
-   * solo si la persona sigue en esa fila. Si no, la fila en la que trabaja se queda donde estaba
-   * (`top`), aunque el mensaje haya crecido más arriba: así no se mueve bajo un clic en curso.
+   * Algo va a aparecer o quitarse en la vista. La fila en la que trabaja la persona se queda donde
+   * estaba, aunque la tabla crezca más arriba: así no se mueve bajo un clic en curso. Si el mensaje es
+   * de esa misma fila sale debajo, y en la última visible quedaría tapado: se desplaza lo justo.
+   * Se llama antes de que la vista cambie.
+   * @param horas filas con un mensaje nuevo
    */
-  private revealMessage(hora: string, working: Element | null, top: number): void {
-    const message = this.host.querySelector(`.row-error[data-hora="${hora}"]`);
-    if (!message) {
+  private holdView(horas: string[] = []): void {
+    // El servidor puede responder cuando ya se salió de la vista.
+    if (this.destroyRef.destroyed) {
       return;
     }
-    const previous = message.previousElementSibling;
-    const line = previous?.matches('.row-conflict') ? previous.previousElementSibling : previous;
-    const focused = document.activeElement;
-    if ((line?.contains(focused) || message.contains(focused)) && inView(line?.querySelector('.row-save'))) {
+    const focused = this.document.activeElement;
+    const working = this.workingRow();
+    const top = working?.getBoundingClientRect().top ?? 0;
+    afterNextRender(
+      () => {
+        const table = working?.closest('.table-scroll');
+        if (table && working) {
+          table.scrollTop += working.getBoundingClientRect().top - top;
+        }
+        for (const hora of horas) {
+          this.revealMessage(hora, focused);
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private revealMessage(hora: string, focused: Element | null): void {
+    const message = this.host.querySelector(`:is(.row-conflict, .row-error)[data-hora="${hora}"]`);
+    const line = message?.previousElementSibling;
+    if (message && (line?.contains(focused) || message.contains(focused)) && inView(line?.querySelector('.row-save'))) {
       message.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      return;
-    }
-    const table = message.closest('.table-scroll');
-    if (table && working?.isConnected) {
-      table.scrollTop += working.getBoundingClientRect().top - top;
     }
   }
 
-  /** La fila con el foco o, si no está a la vista, la del centro de la tabla. */
+  /**
+   * La fila bajo el mouse, que es donde caería un clic; si no, la del foco y, si esa no está a la
+   * vista, la del centro de la tabla.
+   */
   private workingRow(): Element | null {
+    const hovered = this.host.querySelector('.agenda tbody tr:hover');
+    if (hovered) {
+      return hovered;
+    }
     const focused = document.activeElement?.closest('.agenda tr') ?? null;
     if (inView(focused)) {
       return focused;
@@ -915,13 +936,22 @@ export class PanelCitas {
           if (exceptions) {
             this.exceptions.set(exceptions);
           }
+          const before = this.drafts();
           this.showAppointments(citas, consultorio, fecha);
+          this.holdView(
+            Object.entries(this.drafts())
+              .filter(([key, draft]) => draft.conflicto && draft.conflicto !== before[key]?.conflicto)
+              .map(([key]) => key.split('|')[1]),
+          );
           this.example.set(false);
           this.errorMessage.set('');
           this.stale.set(false);
         },
         // Un corte momentáneo no pasa a datos de ejemplo: se queda lo último que se vio.
-        error: () => this.stale.set(!this.example() && !this.errorMessage()),
+        error: () => {
+          this.holdView();
+          this.stale.set(!this.example() && !this.errorMessage());
+        },
       });
   }
 

@@ -478,6 +478,94 @@ describe('PanelCitas · refresco automático', () => {
     http.expectOne((r) => r.method === 'POST' && r.url === APPOINTMENTS).flush({}, { status: 500, statusText: 'x' });
   });
 
+  describe('la tabla no se mueve bajo la persona', () => {
+    const scroll = vi.fn();
+    const rect = (top: number, bottom: number) => ({ left: 0, right: 900, top, bottom }) as DOMRect;
+
+    beforeEach(() => {
+      Element.prototype.scrollIntoView = scroll.mockClear();
+      document.body.append(root);
+      // Tabla de 500 px; la fila en uso baja lo que ocupe cada aviso que aparezca antes.
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.matches('.table-scroll')) {
+          return rect(0, 500);
+        }
+        if (this.matches('th')) {
+          return rect(0, 40);
+        }
+        const before = Array.from(root.querySelectorAll('.row-conflict, .stale')).filter(
+          (item) => item.compareDocumentPosition(this) & Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+        return rect(200 + 55 * before.length, 240 + 55 * before.length);
+      });
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      root.remove();
+    });
+
+    const table = () => root.querySelector('.table-scroll')!;
+
+    it('keeps the row in use when a warning appears above it', () => {
+      answer([MARTA]);
+      type('Observación', '08:20', 'Trae gafas');
+      field('Nombre', '10:00').focus();
+      tick([{ ...MARTA, attendance: 'LLEGO' }]);
+      expect(conflict()).not.toBeNull();
+      expect(table().scrollTop).toBe(55);
+      expect(scroll).not.toHaveBeenCalled();
+    });
+
+    it('keeps the row under the mouse, even with the focus in another one', () => {
+      answer([MARTA]);
+      type('Observación', '08:20', 'Trae gafas');
+      field('Nombre', '08:00').focus();
+      const query = root.querySelector.bind(root);
+      vi.spyOn(root, 'querySelector').mockImplementation((selector: string) =>
+        selector.endsWith(':hover') ? row('10:00') : query(selector),
+      );
+      tick([{ ...MARTA, attendance: 'LLEGO' }]);
+      expect(table().scrollTop).toBe(55);
+    });
+
+    it('keeps the row in use when the outage note comes and goes', () => {
+      answer([MARTA]);
+      field('Nombre', '10:00').focus();
+      tick('down');
+      expect(table().scrollTop).toBe(55);
+      tick([MARTA]);
+      expect(table().scrollTop).toBe(0);
+    });
+
+    it('shows the warning of the row in use, once', () => {
+      answer([MARTA]);
+      type('Observación', '08:20', 'Trae gafas');
+      field('Observación', '08:20').focus();
+      const changed = { ...MARTA, attendance: 'LLEGO' };
+      tick([changed]);
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll.mock.contexts[0]).toBe(root.querySelector('.row-conflict'));
+      tick([changed]);
+      expect(scroll).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the warning found when Guardar stops waiting', () => {
+      answer([]);
+      vi.advanceTimersByTime(REFRESH_MS - 500);
+      fillPedro('09:00');
+      saveButton('09:00').focus();
+      saveButton('09:00').click();
+      const lookup = http.expectOne(LOOKUP);
+      vi.advanceTimersByTime(500);
+      answer([LUIS]);
+      expect(scroll).not.toHaveBeenCalled();
+      lookup.flush(NOBODY);
+      fixture.detectChanges();
+      expect(scroll.mock.contexts[0]).toBe(root.querySelector('.row-conflict'));
+    });
+  });
+
   it('rests while the tab is hidden and refreshes on return', () => {
     answer([MARTA]);
     hidden = true;
