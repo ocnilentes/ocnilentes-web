@@ -64,7 +64,8 @@ export function rowConflict(
 
 /** Lo que cambió quien edita, sobre la cita actual: lo que no tocó (un «Confirmó» del bot) no se pierde. */
 export function mergeMine<T extends RowFields>(row: T, base: Appointment | null, actual: Appointment | null): T {
-  if (!base || !actual) {
+  // Con otra cédula la fila es de otro paciente: no hereda la asistencia ni la nota del anterior.
+  if (!base || !actual || row.cedula !== base.cedula) {
     return row;
   }
   const next = { ...row };

@@ -225,6 +225,8 @@ export class PanelCitas {
 
   /** Petición de la agenda en curso (carga o refresco): una nueva cancela la anterior. */
   private request: Subscription | null = null;
+  /** Cuántas veces se cargó la agenda desde cero: cada carga descarta los borradores. */
+  private loads = 0;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -487,12 +489,16 @@ export class PanelCitas {
     }
     this.cancelLookup(key);
     this.patchDraft(key, () => ({ saving: true, error: '' }));
+    const loads = this.loads;
     request.subscribe({
       next: (saved) => {
         if (this.fecha() !== fecha || this.activeConsultorio() !== consultorio) {
           return;
         }
-        this.settleRow(fecha, hora, saved ? { ...saved, fecha, hora, consultorio } : null, draft);
+        // Si se salió y se volvió a esta agenda, la fila ya es otra: la pone al día el refresco.
+        if (loads === this.loads) {
+          this.settleRow(fecha, hora, saved ? { ...saved, fecha, hora, consultorio } : null, draft);
+        }
         this.refresh();
       },
       error: (error: unknown) => {
@@ -680,6 +686,7 @@ export class PanelCitas {
 
   /** Carga visible, al abrir o al cambiar de fecha o consultorio: empieza sin borradores. */
   private load(): void {
+    this.loads++;
     this.cancelLookups();
     this.request?.unsubscribe();
     const usuario = this.usuario();
