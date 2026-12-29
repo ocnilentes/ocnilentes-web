@@ -22,7 +22,7 @@
 .hint {
   margin: 0.2rem 0 0;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: max(0.9rem, var(--text-min));
 }
 
 .rate {
@@ -35,7 +35,7 @@
 .rate label {
   display: grid;
   gap: 0.3rem;
-  font-size: 0.9rem;
+  font-size: max(0.9rem, var(--text-min));
   font-weight: 600;
 }
 
@@ -57,7 +57,7 @@
 button.small {
   min-height: 2.25rem;
   padding: 0.3rem 0.85rem;
-  font-size: 0.85rem;
+  font-size: max(0.85rem, var(--text-min));
 }
 
 button.plain {
@@ -82,7 +82,7 @@ button.plain {
 
 .totals dt {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: max(0.85rem, var(--text-min));
   font-weight: 600;
 }
 
@@ -125,7 +125,7 @@ button.plain {
 .unassigned-hint td {
   padding-top: 0;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: max(0.85rem, var(--text-min));
 }
 
 .detail > td {
@@ -136,7 +136,7 @@ button.plain {
 .items {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: max(0.9rem, var(--text-min));
 }
 
 .items th,

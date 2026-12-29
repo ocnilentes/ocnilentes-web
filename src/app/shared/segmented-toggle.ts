@@ -45,7 +45,7 @@ export interface SegmentedOption<T extends string> {
       min-height: 2.25rem;
       padding: 0.25rem 1rem;
       color: var(--muted);
-      font-size: 0.88rem;
+      font-size: max(0.88rem, var(--text-min));
       font-weight: 700;
       background: transparent;
       border: 1px solid transparent;

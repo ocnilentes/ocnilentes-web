@@ -73,7 +73,7 @@
 .aviso-texto {
   display: block;
   margin-top: 0.3rem;
-  font-size: 0.82rem;
+  font-size: max(0.82rem, var(--text-min));
   font-weight: 600;
   line-height: 1.3;
 }
@@ -98,7 +98,7 @@
   min-height: 2rem;
   margin-top: 0.3rem;
   padding: 0.15rem 0.8rem;
-  font-size: 0.82rem;
+  font-size: max(0.82rem, var(--text-min));
 }
 
 .autocompletado {
@@ -124,7 +124,7 @@
   width: fit-content;
   padding: 0.1rem 0.5rem;
   color: #5b2a9d;
-  font-size: 0.72rem;
+  font-size: max(0.72rem, var(--text-min));
   font-weight: 700;
   line-height: 1.4;
   background: #f0e8fd;
@@ -204,13 +204,62 @@
 .row-save {
   min-height: 2.4rem;
   padding: 0.3rem 1rem;
-  font-size: 0.88rem;
+  font-size: max(0.88rem, var(--text-min));
+}
+
+.stale {
+  background: #fff1cc;
+}
+
+/* La cita cambió en el servidor con la fila a medio escribir. */
+.row-conflict td {
+  padding-block: 0.6rem;
+  white-space: normal;
+  background: #fff8e5;
+}
+
+.conflict-message {
+  position: sticky;
+  left: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  width: fit-content;
+  max-width: calc(100cqi - 1.5rem);
 }
 
 .row-error td {
   padding-block: 0.5rem;
   color: var(--notice);
   background: #fff5f5;
+}
+
+/* El mensaje ocupa solo la parte visible de la tabla y la sigue al desplazarla a los lados. */
+.table-scroll {
+  container-type: inline-size;
+}
+
+.row-message {
+  position: sticky;
+  left: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: center;
+  /* 100cqi incluye la barra de desplazamiento vertical: también se descuenta. */
+  width: calc(100cqi - 2.75rem);
+  white-space: normal;
+}
+
+.row-message .usar-datos {
+  margin-top: 0;
+}
+
+/* No se deshabilita al guardar, para no perder el foco. */
+.row-save[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
 }
 
 /* ---------- Etiquetas de asistencia (texto + color, nunca solo color) ---------- */
@@ -220,7 +269,7 @@
   align-items: center;
   gap: 0.4rem;
   padding: 0.3rem 0.8rem;
-  font-size: 0.85rem;
+  font-size: max(0.85rem, var(--text-min));
   font-weight: 700;
   border-radius: var(--radius-pill);
 }

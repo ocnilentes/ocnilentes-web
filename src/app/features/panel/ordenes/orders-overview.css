@@ -43,7 +43,7 @@ button.stat[aria-expanded='true'] {
 
 .stat-label {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: max(0.82rem, var(--text-min));
   font-weight: 600;
 }
 
@@ -91,12 +91,12 @@ button.stat.is-alert[aria-expanded='true'] {
 .hint {
   margin: 0;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: max(0.85rem, var(--text-min));
 }
 
 .notice.small {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: max(0.9rem, var(--text-min));
 }
 
 .results {
@@ -122,7 +122,7 @@ button.stat.is-alert[aria-expanded='true'] {
 button.small {
   min-height: 2.25rem;
   padding: 0.3rem 0.85rem;
-  font-size: 0.85rem;
+  font-size: max(0.85rem, var(--text-min));
 }
 
 .results .table-scroll {
@@ -159,7 +159,7 @@ button.small {
 .badge {
   display: inline-flex;
   padding: 0.15rem 0.6rem;
-  font-size: 0.82rem;
+  font-size: max(0.82rem, var(--text-min));
   font-weight: 700;
   color: var(--muted);
   background: var(--field);
