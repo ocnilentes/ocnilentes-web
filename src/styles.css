@@ -33,12 +33,24 @@
   --shadow-lg: 0 24px 60px rgba(7, 22, 86, 0.18);
 
   --font: 'Montserrat', system-ui, sans-serif;
+  /* Ningún texto baja de aquí, aunque la letra base sea más pequeña. */
+  --text-min: 12px;
 
   color: var(--text);
   background: var(--bg);
   font-family: var(--font);
   font-size: 0.95rem;
   line-height: 1.5;
+}
+
+/*
+ * Panel en computador: letra base de 13,2 px (2 menos) para ver más filas. Todo va en rem, así que
+ * también se compactan botones y espacios. En celular y en las páginas públicas sigue igual.
+ */
+@media (min-width: 801px) {
+  :root:has(app-panel-shell) {
+    font-size: 0.825rem;
+  }
 }
 
 * {
@@ -293,7 +305,7 @@ button:disabled {
   gap: 0.25rem;
   min-width: 10rem;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: max(0.85rem, var(--text-min));
 }
 
 .create-grid {
@@ -353,7 +365,7 @@ select {
   z-index: 1;
   padding: 0.9rem 0.75rem;
   color: var(--text);
-  font-size: 0.88rem;
+  font-size: max(0.88rem, var(--text-min));
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
@@ -430,7 +442,7 @@ select {
 .sheet form label {
   display: grid;
   gap: 0.35rem;
-  font-size: 0.9rem;
+  font-size: max(0.9rem, var(--text-min));
   font-weight: 600;
 }
 

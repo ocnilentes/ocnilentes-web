@@ -129,7 +129,7 @@
 .user-dropdown .user-dropdown-role {
   margin-bottom: 0.75rem;
   color: var(--muted);
-  font-size: 0.88rem;
+  font-size: max(0.88rem, var(--text-min));
 }
 
 .dropdown-item {
@@ -166,7 +166,7 @@
   display: grid;
   gap: 0.3rem;
   color: var(--text);
-  font-size: 0.9rem;
+  font-size: max(0.9rem, var(--text-min));
   font-weight: 600;
 }
 
@@ -176,13 +176,13 @@
 
 .password-form .hint {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: max(0.8rem, var(--text-min));
   font-weight: 500;
 }
 
 .password-form .field-error {
   color: var(--notice);
-  font-size: 0.85rem;
+  font-size: max(0.85rem, var(--text-min));
   font-weight: 600;
 }
 
@@ -265,7 +265,7 @@
 
 .profile-role {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: max(0.9rem, var(--text-min));
 }
 
 nav {

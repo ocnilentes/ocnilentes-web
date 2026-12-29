@@ -16,7 +16,7 @@
 .hint {
   margin: 0.2rem 0 0;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: max(0.9rem, var(--text-min));
 }
 
 .add-row {
@@ -76,7 +76,7 @@ tr.draft td {
 
 .draft-status {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: max(0.85rem, var(--text-min));
   white-space: nowrap;
 }
 
@@ -119,7 +119,7 @@ tr.draft td {
   margin-top: 0.2rem;
   padding: 0;
   color: var(--action);
-  font-size: 0.8rem;
+  font-size: max(0.8rem, var(--text-min));
   font-weight: 600;
   text-align: left;
   text-decoration: underline;
@@ -195,7 +195,7 @@ tr.draft td {
   display: block;
   margin-top: 0.2rem;
   color: var(--notice);
-  font-size: 0.8rem;
+  font-size: max(0.8rem, var(--text-min));
   font-weight: 600;
 }
 
@@ -216,12 +216,12 @@ tr.draft td {
   display: grid;
   gap: 0.3rem;
   margin-top: 0.85rem;
-  font-size: 0.9rem;
+  font-size: max(0.9rem, var(--text-min));
   font-weight: 600;
 }
 
 .deliver-seller .hint {
-  font-size: 0.8rem;
+  font-size: max(0.8rem, var(--text-min));
   font-weight: 500;
 }
 
